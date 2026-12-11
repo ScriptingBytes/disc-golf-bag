@@ -1,0 +1,319 @@
+const KEY = 'discbag-v1';
+// name: [brand, speed, glide, turn, fade]
+const MOLDS = {Destroyer:['Innova',12,5,-1,3],Wraith:['Innova',11,5,-1,3],Firebird:['Innova',9,3,0,4],Sidewinder:['Innova',9,5,-3,1],Valkyrie:['Innova',9,4,-2,2],TeeBird:['Innova',7,5,0,2],Leopard:['Innova',6,5,-2,1],Roc3:['Innova',5,4,0,3],Mako3:['Innova',5,5,0,0],Buzzz:['Discraft',5,4,-1,1],Zone:['Discraft',4,3,0,3],Aviar:['Innova',2,3,0,1]};
+const COLORS = ['#B8480F','#2457A6','#9B2C5E','#0F6B50','#D9A400','#5B3FA0','#1B8A9E','#E36F8A'];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const db = typeof DISCS === 'undefined' ? [] : DISCS; // [brand, name, speed, glide, turn, fade]
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+const BRANDS = [...new Set(db.map(r => r[0]))].sort();
+const NUMS = ['speed', 'glide', 'turn', 'fade'];
+function lookup(name, brand) {
+  const n = norm(name), b = norm(brand);
+  const named = n ? db.filter(r => norm(r[1]) === n) : [];
+  if (!b) return named;
+  const exact = named.filter(r => norm(r[0]) === b);
+  return exact.length ? exact : named.filter(r => norm(r[0]).startsWith(b));
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
+function fromMold(name, i) {
+  const [brand, speed, glide, turn, fade] = MOLDS[name];
+  return {id: uid(), name, brand, plastic: '', weight: '', speed, glide, turn, fade, color: COLORS[i % COLORS.length], photo: '', bag: 'main', throws: [], lostNote: ''};
+}
+const sample = () => ({examples: true, active: 'main', bags: [{id: 'main', name: 'Tournament bag'}],
+  discs: ['Destroyer','Wraith','Firebird','TeeBird','Leopard','Roc3','Buzzz','Zone','Aviar'].map(fromMold)});
+
+const str = (v, n = 40) => typeof v === 'string' ? v.slice(0, n) : '';
+const num = v => Number.isFinite(+v) ? +v : 0;
+// saved data and backup files are untrusted: rebuild every field, throw if it is not a bag
+function clean(x) {
+  const bags = x.bags.map(b => ({id: str(b.id), name: str(b.name) || 'Bag'})).filter(b => b.id && !['storage', 'lost'].includes(b.id));
+  if (!bags.length || !Array.isArray(x.discs)) throw new Error('not a bag');
+  const ids = new Set([...bags.map(b => b.id), 'storage', 'lost']);
+  return {examples: !!x.examples, active: ids.has(x.active) ? x.active : bags[0].id, bags, discs: x.discs.map(d => ({
+    id: str(d.id) || uid(), name: str(d.name) || 'Disc', brand: str(d.brand), plastic: str(d.plastic), weight: num(d.weight) ? String(num(d.weight)) : '',
+    speed: num(d.speed), glide: num(d.glide), turn: num(d.turn), fade: num(d.fade),
+    color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : COLORS[0],
+    photo: typeof d.photo === 'string' && d.photo.startsWith('data:image/jpeg;base64,') ? d.photo : '',
+    bag: ids.has(d.bag) ? d.bag : 'storage', lostNote: str(d.lostNote, 500),
+    throws: (Array.isArray(d.throws) ? d.throws : []).map(t => ({feet: num(t.feet), style: str(t.style), angle: str(t.angle), date: str(t.date)}))
+  }))};
+}
+
+let state, saveError = '';
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) {
+    try {
+      state = clean(JSON.parse(raw));
+    } catch (e) {
+      localStorage.setItem(KEY + '-unreadable', raw); // keep it, never silently overwrite someone's bag
+      state = null;
+      saveError = 'Your saved bag could not be read, so example discs are shown. The old data was set aside.';
+    }
+  }
+} catch (e) { saveError = 'This browser is blocking storage. Changes will be lost when you close the page.'; }
+state = state || sample();
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); saveError = ''; }
+  catch (e) { saveError = 'Could not save. Browser storage is full or blocked, so recent changes will be lost on close.'; }
+}
+
+// stability = turn + fade
+const stab = d => d.turn + d.fade;
+const SPEEDS = [['putter', 0, 3.5], ['midrange', 3.5, 5.5], ['fairway driver', 5.5, 8.5], ['distance driver', 8.5, 99]];
+const SHAPES = [['Understable', s => s < 0], ['Straight', s => s >= 0 && s < 2], ['Overstable', s => s >= 2]];
+const kind = d => SPEEDS.find(([, lo, hi]) => d.speed >= lo && d.speed < hi)[0];
+function gaps(discs) {
+  const out = [];
+  for (const [k] of SPEEDS) for (const [shape, test] of SHAPES) {
+    if (discs.some(d => kind(d) === k && test(stab(d)))) continue;
+    const ideas = Object.keys(MOLDS).filter((n, i) => { const m = fromMold(n, i); return kind(m) === k && test(stab(m)); });
+    out.push({label: shape + ' ' + k, ideas});
+  }
+  return out;
+}
+const overlaps = discs => discs.flatMap((a, i) => discs.slice(i + 1)
+  .filter(b => Math.abs(a.speed - b.speed) <= 1 && a.turn === b.turn && a.fade === b.fade)
+  .map(b => a.name + ' and ' + b.name));
+
+let view = {tab: 'bag'}, shop = {q: 'Sidewinder', used: false};
+const places = () => [...state.bags, {id: 'storage', name: 'Storage'}, {id: 'lost', name: 'Lost'}];
+const inPlace = id => state.discs.filter(d => d.bag === id);
+const activePlace = () => places().find(p => p.id === state.active) || state.bags[0];
+const gapBag = () => state.bags.find(b => b.id === state.active) || state.bags[0];
+const count = n => n + (n === 1 ? ' disc' : ' discs');
+const icon = (d, big) => d.photo
+  ? `<img class="disc ${big ? 'big' : ''}" src="${esc(d.photo)}" alt="">`
+  : `<span class="disc ${big ? 'big' : ''}" style="background:${esc(d.color)}"></span>`;
+const options = sel => places().map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+const field = (label, name, value, attrs = '') => `<label>${label}<input id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
+
+const screens = {
+  bag() {
+    const p = activePlace(), list = inPlace(p.id).sort((a, b) => b.speed - a.speed);
+    return `<div class="row"><div><h1>${esc(p.name)}</h1><p class="mute">${count(list.length)} · speed, glide, turn, fade</p></div><button data-tab="bags">Switch</button></div>
+    ${state.examples ? '<div class="card"><p>These are example discs. Add your own, or start with an empty bag.</p><button data-act="clear">Remove the examples</button></div>' : ''}
+    ${list.map(d => `<button class="item" data-act="open" data-id="${esc(d.id)}">${icon(d)}<span class="grow">${esc(d.name)}<br><span class="mute">${esc(d.brand)} ${esc(d.plastic)}</span></span><span class="num">${d.speed} ${d.glide} ${d.turn} ${d.fade}</span></button>`).join('') || '<p class="mute">Nothing here yet. Add a disc to start.</p>'}
+    <button class="primary" data-act="new">Add a disc</button>`;
+  },
+  disc() {
+    const d = state.discs.find(x => x.id === view.id);
+    const ft = d.throws.map(t => t.feet);
+    return `<button data-tab="bag">Back to bag</button>
+    <div class="row" style="justify-content:flex-start">${icon(d, true)}<div><h1>${esc(d.name)}</h1><p class="mute">${esc([d.brand, d.plastic, d.weight && d.weight + ' g'].filter(Boolean).join(' · '))}</p></div></div>
+    <div class="grid four">${['speed','glide','turn','fade'].map(k => `<div class="card stat"><span class="mute">${k}</span><span class="num">${d[k]}</span></div>`).join('')}</div>
+    <div class="card"><div class="grid" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat"><span class="mute">Average</span><span class="num">${ft.length ? Math.round(ft.reduce((a, b) => a + b, 0) / ft.length) + ' ft' : '–'}</span></div>
+      <div class="stat"><span class="mute">Longest</span><span class="num">${ft.length ? Math.max(...ft) + ' ft' : '–'}</span></div>
+      <div class="stat"><span class="mute">Throws</span><span class="num">${ft.length}</span></div></div></div>
+    <form class="card" data-form="throw"><h2>Log a throw</h2>
+      ${field('Distance in feet', 'feet', '', 'type="number" min="1" max="1000" required inputmode="numeric"')}
+      <div class="grid"><label>Throw<select id="f-style" name="style"><option>Backhand</option><option>Forehand</option></select></label>
+      <label>Angle<select id="f-angle" name="angle"><option>Flat</option><option>Hyzer</option><option>Anhyzer</option></select></label></div>
+      <button class="primary">Save throw</button></form>
+    ${ft.length ? `<div class="card"><h2>Recent throws</h2>${d.throws.map((t, i) => `<div class="row"><span>${esc(t.style)}, ${esc(t.angle.toLowerCase())}<br><span class="mute">${esc(t.date)}</span></span><span class="num">${t.feet} ft</span><button data-act="unthrow" data-id="${i}" aria-label="Delete this throw">Delete</button></div>`).slice(-8).reverse().join('')}</div>` : ''}
+    <div class="card"><label>Where is it?<select id="f-move" data-change="move">${options(d.bag)}</select></label>
+      ${d.bag === 'lost' ? `<label>Where and when did you lose it?<input id="f-lost" data-change="lost" maxlength="500" value="${esc(d.lostNote)}"></label>` : ''}</div>
+    <div class="grid"><button data-act="edit">Edit disc</button><button class="danger" data-act="delete">${view.confirm ? 'Tap again to delete' : 'Delete disc'}</button></div>`;
+  },
+  form() {
+    const d = state.discs.find(x => x.id === view.id) || {name: '', brand: '', plastic: '', weight: '', speed: '', glide: '', turn: '', fade: '', color: COLORS[state.discs.length % COLORS.length], bag: activePlace().id};
+    const num = (label, key, min, max) => field(label, key, d[key], `type="number" step="any" min="${min}" max="${max}" required`);
+    return `<h1>${view.id ? 'Edit disc' : 'Add a disc'}</h1>
+    <form class="card" data-form="disc">
+      <div class="grid">${field('Brand', 'brand', d.brand, 'maxlength="40" list="brands" autocomplete="off"')}${field('Disc name', 'name', d.name, 'required maxlength="40" list="names" autocomplete="off"')}</div>
+      <datalist id="names"></datalist>
+      <datalist id="brands">${BRANDS.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+      <p class="mute" id="found" aria-live="polite">Flight numbers fill in when we recognize the disc.</p>
+      <div class="grid">${num('Speed', 'speed', 1, 15)}${num('Glide', 'glide', 0, 9)}${num('Turn', 'turn', -5, 2)}${num('Fade', 'fade', 0, 7)}</div>
+      ${field('Plastic', 'plastic', d.plastic, 'maxlength="40"')}
+      <div class="grid">${field('Weight in grams', 'weight', d.weight, 'type="number" min="100" max="200"')}${field('Color', 'color', d.color, 'type="color"')}</div>
+      <label>Where is it?<select id="f-bag" name="bag">${options(d.bag)}</select></label>
+      <label>Photo (optional)<input id="f-photo" name="photo" type="file" accept="image/*"></label>
+      <button class="primary">Save disc</button><button type="button" data-act="cancel">Cancel</button>
+    </form>`;
+  },
+  gaps() {
+    const bag = gapBag(), list = inPlace(bag.id), spots = {};
+    for (const d of list) (spots[stab(d) + ',' + d.speed] ||= []).push(d.name);
+    const dots = Object.entries(spots).map(([key, names]) => {
+      const [s, speed] = key.split(',').map(Number);
+      const x = Math.min(100, Math.max(0, (5 - s) / 10 * 100)), y = (15 - speed) / 14 * 100;
+      return `<div class="dot ${x > 55 ? 'flip' : ''}" style="left:${x}%;top:${y}%"><span>${esc(names.join(', '))}</span></div>`;
+    }).join('');
+    const over = overlaps(list), missing = gaps(list);
+    return `<div><h1>Bag gaps</h1><p class="mute">${esc(bag.name)} · right-hand backhand · faster discs are higher</p></div>
+    <div class="row mute"><span>Overstable (finishes left)</span><span>Understable (right)</span></div>
+    <div class="chart"><div class="plot">${dots}</div></div>
+    ${over.length ? `<div class="card"><h2>Overlap</h2>${over.map(o => `<p>${esc(o)} fly about the same.</p>`).join('')}</div>` : ''}
+    <div class="card"><h2>Missing shots</h2>${missing.map(g => `<div class="row"><span>${g.label}</span>${g.ideas.length ? `<button data-act="find" data-id="${g.ideas[0]}">Find a ${g.ideas[0]}</button>` : ''}</div>`).join('') || '<p>Every speed and shape is covered.</p>'}</div>`;
+  },
+  shop() {
+    return `<h1>Shop</h1><label>Disc to search for<input id="f-q" type="search" value="${esc(shop.q)}"></label>
+    <div class="grid"><button data-act="cond" data-id="" aria-pressed="${!shop.used}">New</button><button data-act="cond" data-id="1" aria-pressed="${shop.used}">Used</button></div>
+    <div class="card" id="links">${links()}</div>
+    <p class="mute">These open searches on other sites. Live prices inside the app need partner approval from the sellers.</p>`;
+  },
+  bags() {
+    return `<h1>My bags</h1>
+    ${places().map(p => `<button class="item" data-act="pick" data-id="${esc(p.id)}"><span class="grow">${esc(p.name)}<br><span class="mute">${count(inPlace(p.id).length)}${p.id === state.active ? ' · showing' : ''}</span></span></button>`).join('')}
+    <div class="card"><h2>Backup</h2><p class="mute">Your discs live only on this phone. Save a backup file now and then.</p>
+      <button data-act="backup">Back up my discs</button>
+      <label>Restore from a backup file<input id="f-restore" type="file" accept=".json,application/json"></label>
+      ${view.message ? `<p class="warn" role="alert">${view.message}</p>` : ''}
+      ${view.pending ? `<button class="danger" data-act="restore">Replace my ${count(state.discs.length)} with ${count(view.pending.discs.length)} from the file</button>` : ''}</div>
+    <form class="card" data-form="bag">${field('New bag name', 'name', '', 'required maxlength="40"')}<button>Create bag</button></form>
+    ${state.bags.length > 1 && state.bags.some(b => b.id === state.active) ? `<button class="danger" data-act="dropbag">${view.confirm ? 'Tap again. Its discs move to Storage' : 'Delete ' + esc(activePlace().name)}</button>` : ''}`;
+  }
+};
+
+function links() {
+  const q = encodeURIComponent((shop.q.trim() || 'disc golf') + ' disc golf');
+  const a = (href, text) => `<a class="btn" href="${href}" target="_blank" rel="noopener">${text}</a>`;
+  const ebay = a(`https://www.ebay.com/sch/i.html?_nkw=${q}&LH_ItemCondition=${shop.used ? 3000 : 1000}`, `${shop.used ? 'Used' : 'New'} on eBay`);
+  return shop.used ? ebay : ebay + a(`https://www.google.com/search?q=site%3Ainfinitediscs.com+${q}`, 'Search Infinite Discs') + a(`https://www.google.com/search?q=site%3Aotbdiscs.com+${q}`, 'Search OTB Discs');
+}
+
+function render() {
+  const app = document.getElementById('app');
+  if (view.tab === 'disc' && !state.discs.some(d => d.id === view.id)) view = {tab: 'bag'};
+  app.innerHTML = (saveError ? `<p class="card warn" role="alert">${saveError}</p>` : '') + screens[view.tab]();
+  const tab = ['disc', 'form'].includes(view.tab) ? 'bag' : view.tab;
+  document.querySelector('nav').innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['bags','My bags']]
+    .map(([id, name]) => `<button data-tab="${id}" ${id === tab ? 'aria-current="page"' : ''}>${name}</button>`).join('');
+}
+function go(next) { history.pushState(next, ''); view = next; render(); scrollTo(0, 0); }
+addEventListener('popstate', e => { view = e.state || {tab: 'bag'}; render(); });
+
+const actions = {
+  backup() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], {type: 'application/json'}));
+    a.download = 'disc-golf-bag-backup.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  },
+  restore() { state = view.pending; save(); go({tab: 'bag'}); },
+  clear() { state.discs = []; state.examples = false; save(); render(); },
+  open: id => go({tab: 'disc', id}),
+  new: () => go({tab: 'form'}),
+  edit: () => go({tab: 'form', id: view.id}),
+  cancel: () => go(view.id ? {tab: 'disc', id: view.id} : {tab: 'bag'}),
+  unthrow(i) { state.discs.find(d => d.id === view.id).throws.splice(+i, 1); save(); render(); },
+  delete() {
+    if (!view.confirm) { view.confirm = true; return render(); }
+    state.discs = state.discs.filter(d => d.id !== view.id); save(); go({tab: 'bag'});
+  },
+  find(name) { shop.q = name; go({tab: 'shop'}); },
+  cond(v) { shop.used = !!v; render(); },
+  pick(id) { state.active = id; save(); go({tab: 'bag'}); },
+  dropbag() {
+    if (!view.confirm) { view.confirm = true; return render(); }
+    inPlace(state.active).forEach(d => d.bag = 'storage');
+    state.bags = state.bags.filter(b => b.id !== state.active);
+    state.active = state.bags[0].id; save(); go({tab: 'bags'});
+  }
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-tab],[data-act]');
+  if (!el) return;
+  if (el.dataset.tab) go({tab: el.dataset.tab});
+  else actions[el.dataset.act](el.dataset.id);
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.id === 'f-q') { shop.q = el.value; document.getElementById('links').innerHTML = links(); }
+  // anything the user types is theirs and is never overwritten
+  if (el.form?.dataset.form === 'disc') {
+    if (NUMS.includes(el.name)) delete el.form.dataset.auto;
+    if (el.name === 'brand') { delete el.form.dataset.autoBrand; suggest(el.form); }
+  }
+});
+// the browser narrows these as the user types
+function suggest(form) {
+  const b = norm(form.elements.brand.value);
+  document.getElementById('names').innerHTML = db.filter(r => norm(r[0]) === b).map(r => `<option value="${esc(r[1])}">`).join('');
+}
+document.addEventListener('focusin', e => { if (e.target.id === 'f-name' && e.target.form.dataset.form === 'disc') suggest(e.target.form); });
+
+function fill(form) {
+  const f = form.elements;
+  if (form.dataset.autoBrand) { f.brand.value = ''; delete form.dataset.autoBrand; }
+  const hits = lookup(f.name.value, f.brand.value);
+  const mayFill = form.dataset.auto || NUMS.every(k => f[k].value === '');
+  const note = document.getElementById('found');
+  if (hits.length === 1) {
+    const [brand, name, ...nums] = hits[0];
+    if (!f.brand.value) { f.brand.value = brand; form.dataset.autoBrand = '1'; }
+    if (mayFill) { NUMS.forEach((k, i) => f[k].value = nums[i]); form.dataset.auto = '1'; }
+    note.textContent = `${mayFill ? 'Filled in' : 'Your numbers are kept. The list has'} ${brand} ${name}: ${nums.join(' ')}`;
+    return;
+  }
+  if (form.dataset.auto) { NUMS.forEach(k => f[k].value = ''); delete form.dataset.auto; }
+  if (hits.length) note.textContent = `Made by ${hits.map(r => r[0]).join(', ')}. Enter the brand.`;
+  else if (f.name.value.trim()) {
+    const q = encodeURIComponent(`${f.brand.value} ${f.name.value} disc flight numbers`);
+    note.innerHTML = `Not in our list. <a href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Search the web</a> or read them off the maker's site.`;
+  } else note.textContent = 'Flight numbers fill in when we recognize the disc.';
+}
+
+document.addEventListener('change', async e => {
+  if (e.target.id === 'f-restore') {
+    const file = e.target.files[0];
+    if (!file) return;
+    try { view.pending = clean(JSON.parse(await file.text())); view.message = ''; }
+    catch (err) { view.pending = null; view.message = 'That file is not a disc bag backup.'; }
+    return render();
+  }
+  if (e.target.form?.dataset.form === 'disc' && ['name', 'brand'].includes(e.target.name)) return fill(e.target.form);
+  const what = e.target.dataset.change;
+  if (!what) return;
+  const d = state.discs.find(x => x.id === view.id);
+  if (what === 'move') d.bag = e.target.value;
+  if (what === 'lost') d.lostNote = e.target.value;
+  save(); if (what === 'move') render();
+});
+
+// center-crop and shrink so photos fit in browser storage
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), c = document.createElement('canvas');
+  c.width = c.height = 176;
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 176, 176);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.target, f = Object.fromEntries(new FormData(form)), type = form.dataset.form;
+  if (type === 'throw') {
+    state.discs.find(d => d.id === view.id).throws.push({feet: +f.feet, style: f.style, angle: f.angle, date: new Date().toLocaleDateString()});
+    save(); render();
+  } else if (type === 'bag') {
+    if (!f.name.trim()) return;
+    const bag = {id: uid(), name: f.name.trim()};
+    state.bags.push(bag); state.active = bag.id; save(); render();
+  } else {
+    if (!f.name.trim()) return;
+    const button = form.querySelector('.primary'); button.disabled = true;
+    let photo = null;
+    if (f.photo.size) {
+      try { photo = await shrink(f.photo); }
+      catch (err) { button.disabled = false; button.textContent = 'That photo could not be read. Pick another'; form.elements.photo.value = ''; return; }
+    }
+    let d = state.discs.find(x => x.id === view.id);
+    if (!d) { d = {id: uid(), photo: '', throws: [], lostNote: ''}; state.discs.push(d); }
+    Object.assign(d, {name: f.name.trim(), brand: f.brand, plastic: f.plastic, weight: f.weight, color: f.color, bag: f.bag, speed: +f.speed, glide: +f.glide, turn: +f.turn, fade: +f.fade});
+    if (photo) d.photo = photo;
+    if (places().some(p => p.id === d.bag)) state.active = d.bag;
+    save(); go({tab: 'bag'});
+  }
+});
+
+history.replaceState(view, '');
+render();
+navigator.storage?.persist?.(); // ask the browser not to evict the bag
+navigator.serviceWorker?.register('sw.js');
