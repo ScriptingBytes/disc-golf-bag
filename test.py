@@ -37,11 +37,20 @@ with sync_playwright() as p:
     nav('My bags'); pg.set_input_files('#f-restore', str(backup)); pg.click('text=from the file'); assert 'Sidewinder' in text(), 'restore'
 
     bad = tmp / 'bad.json'; bad.write_text('{"nope":1}')
-    nav('My bags'); pg.set_input_files('#f-restore', str(bad)); assert 'not a disc bag backup' in text()
+    nav('My bags'); pg.set_input_files('#f-restore', str(bad)); pg.wait_for_selector('text=not a disc bag backup')
     bad.write_text('{"bags":[{"id":"main","name":"<img src=x onerror=alert(1)>"}],"discs":[{"name":"x","speed":"<b>","color":"url(//e)","bag":"main"}]}')
     pg.set_input_files('#f-restore', str(bad)); pg.click('text=from the file')
     assert pg.locator('#app img, #app b').count() == 0, 'markup from a backup file ran'
 
     pg.evaluate('navigator.serviceWorker.ready'); context.set_offline(True); pg.reload(); assert 'Add a disc' in text(), 'offline'
+    # inside the APK, backup goes through the Android share sheet instead of a download
+    context.set_offline(False)
+    app = context.new_page(); app.on('pageerror', lambda e: errors.append(str(e)))
+    app.add_init_script("""window.shared = null; window.Capacitor = {isNativePlatform: () => true, Plugins: {
+        Filesystem: {writeFile: async o => { window.written = o.data; return {uri: 'file:///cache/' + o.path}; }},
+        Share: {share: async o => { window.shared = o.files[0]; }}}};""")
+    app.goto(pg.url); app.click('nav >> text=My bags'); app.click('text=Back up my discs')
+    app.wait_for_function('window.shared')
+    assert app.evaluate('JSON.parse(window.written).bags.length') >= 1
     assert not errors, errors
     print('ok'); browser.close()

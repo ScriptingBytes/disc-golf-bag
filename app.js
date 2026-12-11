@@ -188,10 +188,21 @@ function go(next) { history.pushState(next, ''); view = next; render(); scrollTo
 addEventListener('popstate', e => { view = e.state || {tab: 'bag'}; render(); });
 
 const actions = {
-  backup() {
+  async backup() {
+    const data = JSON.stringify(state), name = 'disc-golf-bag-backup.json';
+    if (window.Capacitor?.isNativePlatform()) { // the Android web view ignores download links, so use the share sheet
+      const {Filesystem, Share} = window.Capacitor.Plugins;
+      try {
+        const {uri} = await Filesystem.writeFile({path: name, data, directory: 'CACHE', encoding: 'utf8'});
+        await Share.share({files: [uri]});
+      } catch (err) {
+        if (!/cancel/i.test(err.message)) { view.message = 'Could not save the backup.'; render(); }
+      }
+      return;
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], {type: 'application/json'}));
-    a.download = 'disc-golf-bag-backup.json';
+    a.href = URL.createObjectURL(new Blob([data], {type: 'application/json'}));
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   },
@@ -316,4 +327,4 @@ document.addEventListener('submit', async e => {
 history.replaceState(view, '');
 render();
 navigator.storage?.persist?.(); // ask the browser not to evict the bag
-navigator.serviceWorker?.register('sw.js');
+if (!window.Capacitor) navigator.serviceWorker?.register('sw.js'); // the APK already holds its files
