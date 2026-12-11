@@ -21,6 +21,12 @@ with sync_playwright() as p:
     def enter(sel, value): pg.fill(sel, value); pg.press(sel, 'Tab')
 
     nav('Gaps'); assert 'Destroyer and Wraith' in text()
+    pg.click('[aria-label="Choose a disc: Understable distance driver"]')
+    assert pg.locator('#f-pickbrand option').count() > 10, 'only a few brands'
+    pg.select_option('#f-pickbrand', 'Discraft'); first = pg.locator('button.item').first
+    assert 'Discraft' in first.inner_text(); first.click()
+    assert pg.input_value('#f-q').startswith('Discraft ')
+    pg.go_back(); assert pg.input_value('#f-pickbrand') == 'Discraft', 'brand lost on back'
     nav('Bag'); pg.click('text=Add a disc')
     pg.focus('#f-name'); assert pg.locator('#names option').count() == 0
     enter('#f-brand', 'Innova'); pg.focus('#f-name'); assert pg.locator('#names option').count() > 100

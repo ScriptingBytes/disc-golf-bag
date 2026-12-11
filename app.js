@@ -65,15 +65,12 @@ const stab = d => d.turn + d.fade;
 const SPEEDS = [['putter', 0, 3.5], ['midrange', 3.5, 5.5], ['fairway driver', 5.5, 8.5], ['distance driver', 8.5, 99]];
 const SHAPES = [['Understable', s => s < 0], ['Straight', s => s >= 0 && s < 2], ['Overstable', s => s >= 2]];
 const kind = d => SPEEDS.find(([, lo, hi]) => d.speed >= lo && d.speed < hi)[0];
-function gaps(discs) {
-  const out = [];
-  for (const [k] of SPEEDS) for (const [shape, test] of SHAPES) {
-    if (discs.some(d => kind(d) === k && test(stab(d)))) continue;
-    const ideas = Object.keys(MOLDS).filter((n, i) => { const m = fromMold(n, i); return kind(m) === k && test(stab(m)); });
-    out.push({label: shape + ' ' + k, ideas});
-  }
-  return out;
-}
+const slot = d => SHAPES.find(([, test]) => test(stab(d)))[0] + ' ' + kind(d);
+const SLOTS = SPEEDS.flatMap(([k]) => SHAPES.map(([shape]) => shape + ' ' + k));
+const gaps = discs => SLOTS.filter(label => !discs.some(d => slot(d) === label));
+// every listed disc, any brand, that would fill this gap
+const fillers = label => db.filter(([, , speed, , turn, fade]) => slot({speed, turn, fade}) === label)
+  .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
 const overlaps = discs => discs.flatMap((a, i) => discs.slice(i + 1)
   .filter(b => Math.abs(a.speed - b.speed) <= 1 && a.turn === b.turn && a.fade === b.fade)
   .map(b => a.name + ' and ' + b.name));
@@ -148,7 +145,15 @@ const screens = {
     <div class="row mute"><span>Overstable (finishes left)</span><span>Understable (right)</span></div>
     <div class="chart"><div class="plot">${dots}</div></div>
     ${over.length ? `<div class="card"><h2>Overlap</h2>${over.map(o => `<p>${esc(o)} fly about the same.</p>`).join('')}</div>` : ''}
-    <div class="card"><h2>Missing shots</h2>${missing.map(g => `<div class="row"><span>${g.label}</span>${g.ideas.length ? `<button data-act="find" data-id="${g.ideas[0]}">Find a ${g.ideas[0]}</button>` : ''}</div>`).join('') || '<p>Every speed and shape is covered.</p>'}</div>`;
+    <div class="card"><h2>Missing shots</h2>${missing.map(g => `<div class="row"><span>${g}</span><button data-act="picks" data-id="${g}" aria-label="Choose a disc: ${g}">Choose a disc</button></div>`).join('') || '<p>Every speed and shape is covered.</p>'}</div>`;
+  },
+  picks() {
+    const all = fillers(view.gap), brands = [...new Set(all.map(r => r[0]))];
+    const list = view.brand ? all.filter(r => r[0] === view.brand) : all;
+    return `<button data-tab="gaps">Back to gaps</button>
+    <div><h1>${esc(view.gap)}</h1><p class="mute">${count(list.length)} · speed, glide, turn, fade</p></div>
+    <label>Brand<select id="f-pickbrand"><option value="">All brands</option>${brands.map(b => `<option ${b === view.brand ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+    ${list.map(([brand, name, ...nums]) => `<button class="item" data-act="find" data-id="${esc(brand + ' ' + name)}"><span class="grow">${esc(name)}<br><span class="mute">${esc(brand)}</span></span><span class="num">${nums.join(' ')}</span></button>`).join('') || '<p class="mute">No discs in our list fit this gap.</p>'}`;
   },
   shop() {
     return `<h1>Shop</h1><label>Disc to search for<input id="f-q" type="search" value="${esc(shop.q)}"></label>
@@ -180,7 +185,7 @@ function render() {
   const app = document.getElementById('app');
   if (view.tab === 'disc' && !state.discs.some(d => d.id === view.id)) view = {tab: 'bag'};
   app.innerHTML = (saveError ? `<p class="card warn" role="alert">${saveError}</p>` : '') + screens[view.tab]();
-  const tab = ['disc', 'form'].includes(view.tab) ? 'bag' : view.tab;
+  const tab = {disc: 'bag', form: 'bag', picks: 'gaps'}[view.tab] || view.tab;
   document.querySelector('nav').innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['bags','My bags']]
     .map(([id, name]) => `<button data-tab="${id}" ${id === tab ? 'aria-current="page"' : ''}>${name}</button>`).join('');
 }
@@ -217,6 +222,7 @@ const actions = {
     if (!view.confirm) { view.confirm = true; return render(); }
     state.discs = state.discs.filter(d => d.id !== view.id); save(); go({tab: 'bag'});
   },
+  picks: gap => go({tab: 'picks', gap}),
   find(name) { shop.q = name; go({tab: 'shop'}); },
   cond(v) { shop.used = !!v; render(); },
   pick(id) { state.active = id; save(); go({tab: 'bag'}); },
@@ -272,6 +278,11 @@ function fill(form) {
 }
 
 document.addEventListener('change', async e => {
+  if (e.target.id === 'f-pickbrand') {
+    view.brand = e.target.value;
+    history.replaceState(view, ''); // so Back from the shop keeps the brand
+    return render();
+  }
   if (e.target.id === 'f-restore') {
     const file = e.target.files[0];
     if (!file) return;
