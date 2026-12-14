@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci && npm run www && npx cap add android
+      - name: Allow the camera, but still install on phones without one
+        run: sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' android/app/src/main/AndroidManifest.xml
       - name: Use our icon and a rising version number
         run: |
           res=android/app/src/main/res

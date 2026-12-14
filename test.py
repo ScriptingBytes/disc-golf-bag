@@ -10,8 +10,8 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 tmp = pathlib.Path(tempfile.mkdtemp())
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
-    context = browser.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True)
+    browser = p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True, permissions=['camera'])
     context.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = context.new_page(); errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
@@ -27,6 +27,13 @@ with sync_playwright() as p:
     assert 'Discraft' in first.inner_text(); first.click()
     assert pg.input_value('#f-q').startswith('Discraft ')
     pg.go_back(); assert pg.input_value('#f-pickbrand') == 'Discraft', 'brand lost on back'
+    nav('Bag'); pg.click('text=Add a disc')
+    pg.click('text=Use the camera'); pg.wait_for_selector('.cam .ring'); pg.wait_for_function('document.querySelector(".cam video").videoWidth > 0')
+    pg.click('[data-cam=snap]'); assert pg.locator('.cam').count() == 0 and pg.locator('#shot-preview img').count() == 1, 'camera shot'
+    enter('#f-name', 'Camera disc'); pg.fill('#f-speed', '5'); pg.fill('#f-glide', '5'); pg.fill('#f-turn', '0'); pg.fill('#f-fade', '2')
+    pg.click('text=Save disc'); assert pg.locator('button.item:has-text("Camera disc") img.disc').count() == 1, 'photo not saved'
+    pg.click('text=Add a disc'); pg.click('text=Use the camera'); pg.click('[data-cam=cancel]'); assert pg.locator('.cam').count() == 0
+    pg.click('text=Cancel')
     nav('Bag'); pg.click('text=Add a disc')
     pg.focus('#f-name'); assert pg.locator('#names option').count() == 0
     enter('#f-brand', 'Innova'); pg.focus('#f-name'); assert pg.locator('#names option').count() > 100

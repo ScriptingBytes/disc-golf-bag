@@ -128,7 +128,8 @@ const screens = {
       ${field('Plastic', 'plastic', d.plastic, 'maxlength="40"')}
       <div class="grid">${field('Weight in grams', 'weight', d.weight, 'type="number" min="100" max="200"')}${field('Color', 'color', d.color, 'type="color"')}</div>
       <label>Where is it?<select id="f-bag" name="bag">${options(d.bag)}</select></label>
-      <label>Photo (optional)<input id="f-photo" name="photo" type="file" accept="image/*"></label>
+      <div class="row"><span id="shot-preview" class="mute">Photo (optional)</span><button type="button" data-act="camera">Use the camera</button></div>
+      <label>Or pick a photo<input id="f-photo" name="photo" type="file" accept="image/*"></label>
       <button class="primary">Save disc</button><button type="button" data-act="cancel">Cancel</button>
     </form>`;
   },
@@ -216,6 +217,7 @@ const actions = {
   open: id => go({tab: 'disc', id}),
   new: () => go({tab: 'form'}),
   edit: () => go({tab: 'form', id: view.id}),
+  camera: () => camera(document.querySelector('form[data-form=disc]')),
   cancel: () => go(view.id ? {tab: 'disc', id: view.id} : {tab: 'bag'}),
   unthrow(i) { state.discs.find(d => d.id === view.id).throws.splice(+i, 1); save(); render(); },
   delete() {
@@ -299,6 +301,36 @@ document.addEventListener('change', async e => {
   save(); if (what === 'move') render();
 });
 
+// full-screen camera with a circle to line the disc up in; the circle is exactly the part that gets saved
+async function camera(form) {
+  const note = document.getElementById('shot-preview');
+  if (!navigator.mediaDevices?.getUserMedia) { note.textContent = 'Camera not available here. Pick a photo instead.'; return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false}); }
+  catch (err) { note.textContent = 'Camera blocked. Allow it in your settings, or pick a photo instead.'; return; }
+  const box = document.createElement('div');
+  box.className = 'cam'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Take a photo of the disc');
+  box.innerHTML = '<video playsinline muted autoplay></video><div class="ring"></div><p class="hint">Fit the disc inside the circle</p><div class="bar"><button type="button" data-cam="cancel">Cancel</button><button type="button" class="primary" data-cam="snap">Take photo</button></div>';
+  const video = box.querySelector('video');
+  video.srcObject = stream;
+  const close = () => { stream.getTracks().forEach(t => t.stop()); box.remove(); };
+  box.addEventListener('click', e => {
+    const what = e.target.dataset.cam;
+    if (what === 'cancel') close();
+    if (what === 'snap' && video.videoWidth) {
+      const ew = video.clientWidth, eh = video.clientHeight, k = Math.max(ew / video.videoWidth, eh / video.videoHeight);
+      const d = Math.min(ew, eh) * 0.7; // same size as the ring in style.css
+      const c = document.createElement('canvas'); c.width = c.height = 176;
+      c.getContext('2d').drawImage(video, ((ew - d) / 2 + (video.videoWidth * k - ew) / 2) / k, ((eh - d) / 2 + (video.videoHeight * k - eh) / 2) / k, d / k, d / k, 0, 0, 176, 176);
+      form.dataset.shot = c.toDataURL('image/jpeg', 0.85);
+      note.innerHTML = `<img class="disc" src="${form.dataset.shot}" alt="Your photo"> Photo ready`;
+      close();
+    }
+  });
+  document.body.append(box);
+  box.querySelector('[data-cam="snap"]').focus();
+}
+
 // center-crop and shrink so photos fit in browser storage
 async function shrink(file) {
   const img = await createImageBitmap(file);
@@ -321,7 +353,7 @@ document.addEventListener('submit', async e => {
   } else {
     if (!f.name.trim()) return;
     const button = form.querySelector('.primary'); button.disabled = true;
-    let photo = null;
+    let photo = form.dataset.shot || null; // a picked file wins over the camera shot
     if (f.photo.size) {
       try { photo = await shrink(f.photo); }
       catch (err) { button.disabled = false; button.textContent = 'That photo could not be read. Pick another'; form.elements.photo.value = ''; return; }
