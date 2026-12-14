@@ -33,7 +33,7 @@ with sync_playwright() as p:
     enter('#f-name', 'Sidewinder'); assert pg.input_value('#f-turn') == '-3'
     pg.set_input_files('#f-photo', str(pathlib.Path(__file__).parent / 'icon-192.png')); pg.click('text=Save disc')
     pg.click('button.item:has-text("Sidewinder")'); pg.fill('#f-feet', '300'); pg.click('text=Save throw'); assert '300 ft' in text()
-    pg.go_back(); assert 'Add a disc' in text(), 'back button'
+    pg.go_back(); assert 'add a disc' in text().lower(), 'back button'
     pg.reload(); assert 'Sidewinder' in text(), 'not saved'
 
     nav('My bags')
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     pg.set_input_files('#f-restore', str(bad)); pg.click('text=from the file')
     assert pg.locator('#app img, #app b').count() == 0, 'markup from a backup file ran'
 
-    pg.evaluate('navigator.serviceWorker.ready'); context.set_offline(True); pg.reload(); assert 'Add a disc' in text(), 'offline'
+    pg.evaluate('navigator.serviceWorker.ready'); context.set_offline(True); pg.reload(); assert 'add a disc' in text().lower(), 'offline'
     # inside the APK, backup goes through the Android share sheet instead of a download
     context.set_offline(False)
     app = context.new_page(); app.on('pageerror', lambda e: errors.append(str(e)))

@@ -83,7 +83,7 @@ const gapBag = () => state.bags.find(b => b.id === state.active) || state.bags[0
 const count = n => n + (n === 1 ? ' disc' : ' discs');
 const icon = (d, big) => d.photo
   ? `<img class="disc ${big ? 'big' : ''}" src="${esc(d.photo)}" alt="">`
-  : `<span class="disc ${big ? 'big' : ''}" style="background:${esc(d.color)}"></span>`;
+  : `<span class="disc ${big ? 'big' : ''}" style="background:${esc(d.color)};box-shadow:0 0 14px ${esc(d.color)}"></span>`;
 const options = sel => places().map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
 const field = (label, name, value, attrs = '') => `<label>${label}<input id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
 
