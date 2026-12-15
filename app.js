@@ -193,6 +193,7 @@ function links() {
 function render() {
   const app = document.getElementById('app');
   if (view.tab === 'disc' && !state.discs.some(d => d.id === view.id)) view = {tab: 'bag'};
+  app.classList.remove('enter'); // only go() and enter() animate, a plain re-render must not replay it
   app.innerHTML = (saveError ? `<p class="card warn" role="alert">${saveError}</p>` : '') + screens[view.tab]();
   const tab = {disc: 'bag', form: 'bag', picks: 'gaps'}[view.tab] || view.tab;
   const nav = document.querySelector('nav');
@@ -206,7 +207,9 @@ function render() {
 function enter() {
   const app = document.getElementById('app');
   app.classList.remove('enter'); void app.offsetWidth;
-  [...app.children].forEach((c, i) => c.style.animationDelay = Math.min(i, 10) * 30 + 'ms');
+  app.dataset.screen = view.tab;
+  let k = 0; // the Bag tab's discs slide in one after another, so their delay counts discs, not siblings
+  [...app.children].forEach((c, i) => c.style.animationDelay = (view.tab === 'bag' && c.classList.contains('item') ? 90 + Math.min(k++, 24) * 40 : Math.min(i, 10) * 30) + 'ms');
   app.classList.add('enter');
 }
 function go(next) { history.pushState(next, ''); view = next; render(); enter(); scrollTo(0, 0); }

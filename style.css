@@ -46,9 +46,11 @@ button,.btn{transition:transform .12s ease,background-color .2s,color .2s,border
 button:active,.btn:active{transform:scale(.97)}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 @keyframes pop{from{opacity:0;transform:scale(.3)}}
+@keyframes slide{from{opacity:0;transform:translateX(48px)}}
 @keyframes fade{from{opacity:0}}
 @keyframes ring{from{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
 #app.enter>*{animation:rise .32s cubic-bezier(.2,.7,.2,1) backwards}
+#app[data-screen=bag].enter>.item{animation:slide .26s cubic-bezier(.2,.7,.2,1) backwards}
 #app.enter .dot .layer{animation:pop .45s cubic-bezier(.3,1.4,.5,1) .3s backwards}
 form[data-form=rename]{animation:rise .2s ease-out}
 .cam{animation:fade .2s ease-out}.ring{animation:ring .45s ease-out backwards}
