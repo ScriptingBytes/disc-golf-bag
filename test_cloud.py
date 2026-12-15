@@ -18,6 +18,7 @@ def fake(route, request):
     if request.method == 'OPTIONS':
         return route.fulfill(status=204, headers={'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*'})
     if '/auth/v1/signup' in u or '/auth/v1/token' in u: return send(SESSION)
+    if '/rest/v1/rpc/delete_my_account' in u: store['deleted'] = True; store['row'] = None; return send(None)
     if '/auth/v1/logout' in u: return route.fulfill(status=204, headers={'access-control-allow-origin': '*'})
     if '/rest/v1/user_data' in u and request.method == 'GET':
         row = store['row']
@@ -27,8 +28,10 @@ def fake(route, request):
         return send({'updated_at': store['row']['updated_at']} if one else [{'updated_at': store['row']['updated_at']}], 201)
     store['unexpected'].append(request.method + ' ' + u); send({}, 404)
 
-def phone(b):
-    ctx = b.new_context(viewport={'width': 390, 'height': 844}); ctx.route('**/config.js', lambda r: r.fulfill(content_type='text/javascript', body="const CLOUD={url:'https://fake.supabase.co',key:'anon'};"))
+def phone(b, skip=True):
+    ctx = b.new_context(viewport={'width': 390, 'height': 844})
+    if skip: ctx.add_init_script("localStorage.setItem('discbag-welcome', 'skipped')")
+    ctx.route('**/config.js', lambda r: r.fulfill(content_type='text/javascript', body="const CLOUD={url:'https://fake.supabase.co',key:'anon'};"))
     ctx.route('https://fake.supabase.co/**', fake); pg = ctx.new_page(); pg.goto(URL); PAGES.append(pg); return pg
 def nav(pg, name): pg.click(f'nav >> text={name}')
 def sign_in(pg, mode='Sign in'):
@@ -45,7 +48,19 @@ names = lambda: [d['name'] for d in store['row']['data']['discs']] if store['row
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-fake-ui-for-media-stream'])
     # no keys configured: no account card at all
-    plain = b.new_page(); plain.goto(URL); nav(plain, 'Settings'); assert 'Account' not in plain.inner_text('body'), 'card without keys'
+    nokeys = b.new_context(); nokeys.route('**/config.js', lambda r: r.fulfill(content_type='text/javascript', body="const CLOUD={url:'',key:''};"))
+    plain = nokeys.new_page(); plain.goto(URL); assert 'Welcome' not in plain.inner_text('body'), 'no welcome without keys'
+    nav(plain, 'Settings'); assert 'Create account' not in plain.inner_text('body') and 'Back up my discs' in plain.inner_text('body'), 'account form without keys'
+
+    # first launch with keys: welcome screen with the lost-benefits list and a skip; skipping is remembered
+    w = phone(b, skip=False); assert 'welcome to disc bag' in w.inner_text('body').lower() and 'without an account you lose' in w.inner_text('body').lower()
+    assert w.locator('nav').is_hidden(), 'no tabs on the welcome screen'
+    w.click('text=Continue without an account'); w.wait_for_selector('nav >> text=Bag'); w.reload(); assert w.locator('nav').is_visible(), 'skip is remembered'
+    # signing up from the welcome screen lands on the Bag tab
+    w2 = phone(b, skip=False); w2.fill('#f-email', 'me@example.com'); w2.fill('#f-password', 'password1'); w2.click('button:text-is("Create account")')
+    w2.wait_for_selector('nav >> text=Bag'); assert 'tournament bag' in w2.inner_text('#app').lower()
+    nav(w2, 'Settings'); w2.click('text=Delete my account'); assert 'tap again' in w2.inner_text('#app').lower() and not store.get('deleted'), 'first tap only arms'
+    w2.click('text=Tap again'); wait(lambda: store.get('deleted'), 'account deleted'); w2.wait_for_selector('text=were deleted'); assert w2.locator('button:text-is("Create account")').count() == 1
 
     one = phone(b); sign_in(one, 'Create account'); one.wait_for_selector('text=me@example.com')
     assert store['row'] is None, 'example discs must not be uploaded'

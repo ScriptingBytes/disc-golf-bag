@@ -55,3 +55,10 @@ button:active,.btn:active{transform:scale(.97)}
 form[data-form=rename]{animation:rise .2s ease-out}
 .cam{animation:fade .2s ease-out}.ring{animation:ring .45s ease-out backwards}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.dot{background:none;border:0;padding:0;min-height:0;cursor:pointer}.dot:active{transform:translate(-50%,-50%) scale(.95)}
+.dot.on{z-index:5}.dot.on .disc{box-shadow:0 0 0 2px var(--glow)}
+.caption{min-height:3em}.caption .num{margin-left:8px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{flex:0 1 auto}
+.perks{margin:0 0 10px;padding-left:20px}.perks li{margin:6px 0}
+nav[hidden]{display:none}

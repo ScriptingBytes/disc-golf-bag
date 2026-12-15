@@ -13,6 +13,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
     context = browser.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True, permissions=['camera'])
     context.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    context.route('**/config.js', lambda r: r.fulfill(content_type='text/javascript', body="const CLOUD={url:'',key:''};"))
     pg = context.new_page(); errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.goto(f'http://127.0.0.1:{server.server_port}/')
@@ -35,6 +36,23 @@ with sync_playwright() as p:
     pg.wait_for_selector('h1:has-text("Backup bag")'); assert 'nothing here yet' in text().lower(), 'new bag is empty and shown'
     pg.click('[aria-label="Switch bag"]'); pg.click('.item:has-text("Course bag")'); pg.wait_for_selector('h1:has-text("Course bag")')
     assert 'Settings' in pg.inner_text('nav') and 'My bags' not in pg.inner_text('nav')
+    nav('Gaps')
+    # many copies of one disc make one overlap line, not a pile of pairs; tapping a dot names it
+    pg.evaluate('''() => { for (let i = 0; i < 3; i++) state.discs.push({...state.discs.find(d => d.name === "Destroyer"), id: "dup" + i}); save(); render(); }''')
+    nav('Gaps'); assert pg.locator('.card:has(h2:text-is("Overlap")) .row').count() <= 2, 'overlaps must be grouped'
+    assert 'Destroyer ×4' in text(), 'copies counted'
+    pg.click('.dot >> nth=0'); assert pg.locator('.caption .num').count() >= 1, 'dot names the disc'
+    # throwing hand and style mirror the chart; another bag with discs adds a bag picker
+    left = pg.inner_text('.row.mute span >> nth=0')
+    nav('Settings'); pg.click('button:text-is("Left hand")'); nav('Gaps'); assert pg.inner_text('.row.mute span >> nth=0') != left, 'left hand mirrors'
+    nav('Settings'); pg.click('button:text-is("Forehand")'); nav('Gaps'); assert pg.inner_text('.row.mute span >> nth=0') == left, 'left-hand forehand is mirrored back'
+    nav('Settings'); pg.click('button:text-is("Right hand")'); pg.click('button:text-is("Backhand")')
+    pg.evaluate('''() => { state.discs.find(d => d.name === "Wraith").bag = state.bags.find(b => b.name === "Backup bag").id; save(); render(); }''')
+    nav('Gaps'); assert pg.locator('.chips button').count() == 2, 'bag picker with two bags'
+    pg.click('.chips button[aria-pressed="false"]'); assert 'backup bag' in text().lower()
+    pg.click('.chips button[aria-pressed="false"]')
+    # shop starts empty
+    nav('Shop'); assert pg.input_value('#f-q') == '', 'shop search starts blank'
     nav('Gaps')
     pg.click('[aria-label="Choose a disc: Understable distance driver"]')
     assert pg.locator('#f-pickbrand option').count() > 10, 'only a few brands'

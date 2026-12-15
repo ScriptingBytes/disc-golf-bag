@@ -30,7 +30,7 @@ function clean(x) {
   const bags = x.bags.map(b => ({id: str(b.id), name: str(b.name) || 'Bag'})).filter(b => b.id && !['storage', 'lost'].includes(b.id));
   if (!bags.length || !Array.isArray(x.discs)) throw new Error('not a bag');
   const ids = new Set([...bags.map(b => b.id), 'storage', 'lost']);
-  return {examples: !!x.examples, active: ids.has(x.active) ? x.active : bags[0].id, bags, discs: x.discs.map(d => ({
+  return {examples: !!x.examples, hand: x.hand === 'left' ? 'left' : 'right', style: x.style === 'forehand' ? 'forehand' : 'backhand', active: ids.has(x.active) ? x.active : bags[0].id, bags, discs: x.discs.map(d => ({
     id: str(d.id) || uid(), name: str(d.name) || 'Disc', brand: str(d.brand), plastic: str(d.plastic), weight: num(d.weight) ? String(num(d.weight)) : '',
     speed: num(d.speed), glide: num(d.glide), turn: num(d.turn), fade: num(d.fade),
     color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : COLORS[0],
@@ -72,11 +72,20 @@ const gaps = discs => SLOTS.filter(label => !discs.some(d => slot(d) === label))
 // every listed disc, any brand, that would fill this gap
 const fillers = label => db.filter(([, , speed, , turn, fade]) => slot({speed, turn, fade}) === label)
   .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
-const overlaps = discs => discs.flatMap((a, i) => discs.slice(i + 1)
-  .filter(b => Math.abs(a.speed - b.speed) <= 1 && a.turn === b.turn && a.fade === b.fade)
-  .map(b => [a, b]));
+const sameFlight = (a, b) => Math.abs(a.speed - b.speed) <= 1 && a.turn === b.turn && a.fade === b.fade;
+// copies of one mold are counted, not listed again
+const molds = ds => { const m = new Map(); for (const d of ds) { const k = d.brand + '|' + d.name; m.has(k) ? m.get(k).n++ : m.set(k, {d, n: 1}); } return [...m.values()]; };
+const listOf = ms => new Intl.ListFormat('en').format(ms.map(m => m.d.name + (m.n > 1 ? ' ×' + m.n : '')));
+// one entry per group of discs that fly alike, however many copies there are
+const overlaps = discs => {
+  const groups = [];
+  for (const d of discs) { const g = groups.find(g => g.some(x => sameFlight(x, d))); if (g) g.push(d); else groups.push([d]); }
+  return groups.filter(g => g.length > 1).map(molds);
+};
+const hand = () => state.hand === 'left' ? 'left' : 'right', style = () => state.style === 'forehand' ? 'forehand' : 'backhand';
+const mirrored = () => (hand() === 'left') !== (style() === 'forehand'); // a left-hand backhand or right-hand forehand finishes right
 
-let view = {tab: 'bag'}, shop = {q: 'Sidewinder', used: false};
+let view = {tab: needsWelcome() ? 'welcome' : 'bag'}, shop = {q: '', used: false};
 const places = () => [...state.bags, {id: 'storage', name: 'Storage'}, {id: 'lost', name: 'Lost'}];
 const inPlace = id => state.discs.filter(d => d.bag === id);
 const activePlace = () => places().find(p => p.id === state.active) || state.bags[0];
@@ -146,18 +155,22 @@ const screens = {
     </form>`;
   },
   gaps() {
-    const bag = gapBag(), list = inPlace(bag.id), spots = {};
+    const bag = gapBag(), list = inPlace(bag.id), spots = {}, flip = mirrored();
     for (const d of list) (spots[stab(d) + ',' + d.speed] ||= []).push(d);
     const dots = Object.entries(spots).map(([key, ds]) => {
       const [s, speed] = key.split(',').map(Number);
-      const x = Math.min(100, Math.max(0, (5 - s) / 10 * 100)), y = (15 - speed) / 14 * 100;
-      return `<div class="dot ${x > 55 ? 'flip' : ''}" style="left:${x}%;top:${y}%">${stack(ds)}<span>${esc(ds.map(d => d.name).join(', '))}</span></div>`;
+      const x = Math.min(100, Math.max(0, (flip ? s + 5 : 5 - s) / 10 * 100)), y = (15 - speed) / 14 * 100;
+      return `<button class="dot ${view.dot === key ? 'on' : ''}" data-act="dot" data-id="${key}" aria-label="${esc(listOf(molds(ds)))}" style="left:${x}%;top:${y}%">${stack(ds.slice(0, 3))}</button>`;
     }).join('');
+    const picked = spots[view.dot] ? molds(spots[view.dot]) : null;
+    const withDiscs = state.bags.filter(b => inPlace(b.id).length);
     const over = overlaps(list), missing = gaps(list);
-    return `<div><h1>Bag gaps</h1><p class="mute">${esc(bag.name)} · right-hand backhand · faster discs are higher</p></div>
-    <div class="row mute"><span>Overstable (finishes left)</span><span>Understable (right)</span></div>
+    return `<div><h1>Bag gaps</h1><p class="mute">${esc(bag.name)} · ${hand()}-hand ${style()} · faster discs are higher</p></div>
+    ${withDiscs.length > 1 ? `<div class="chips" role="group" aria-label="Bag">${withDiscs.map(b => `<button data-act="gapbag" data-id="${esc(b.id)}" aria-pressed="${b.id === bag.id}">${esc(b.name)}</button>`).join('')}</div>` : ''}
+    <div class="row mute"><span>${flip ? 'Understable (left)' : 'Overstable (finishes left)'}</span><span>${flip ? 'Overstable (finishes right)' : 'Understable (right)'}</span></div>
     <div class="chart"><div class="plot">${dots}</div></div>
-    ${over.length ? `<div class="card"><h2>Overlap</h2>${over.map(([a, b]) => `<div class="row">${stack([a, b])}<span>${esc(a.name)} and ${esc(b.name)} fly about the same.</span></div>`).join('')}</div>` : ''}
+    <div class="caption mute" aria-live="polite">${picked ? picked.map(m => `<div>${esc(m.d.name)}${m.n > 1 ? ' ×' + m.n : ''} <span class="num">${m.d.speed} ${m.d.glide} ${m.d.turn} ${m.d.fade}</span></div>`).join('') : 'Tap a disc on the chart to see which it is.'}</div>
+    ${over.length ? `<div class="card"><h2>Overlap</h2>${over.map(ms => `<div class="row">${stack(ms.slice(0, 4).map(m => m.d))}<span>${esc(listOf(ms))} ${ms.length > 1 ? 'fly about the same.' : '(the same disc, carried more than once).'}</span></div>`).join('')}</div>` : ''}
     <div class="card"><h2>Missing shots</h2>${missing.map(g => `<div class="row"><span>${g}</span><button data-act="picks" data-id="${g}" aria-label="Choose a disc: ${g}">Choose a disc</button></div>`).join('') || '<p>Every speed and shape is covered.</p>'}</div>`;
   },
   picks() {
@@ -169,10 +182,19 @@ const screens = {
     ${list.map(([brand, name, ...nums]) => `<button class="item" data-act="find" data-id="${esc(brand + ' ' + name)}"><span class="grow">${esc(name)}<br><span class="mute">${esc(brand)}</span></span><span class="num">${nums.join(' ')}</span></button>`).join('') || '<p class="mute">No discs in our list fit this gap.</p>'}`;
   },
   shop() {
-    return `<h1>Shop</h1><label>Disc to search for<input id="f-q" type="search" value="${esc(shop.q)}"></label>
+    return `<h1>Shop</h1><label>Disc to search for<input id="f-q" type="search" value="${esc(shop.q)}" placeholder="Search by disc name" autocomplete="off"></label>
     <div class="grid"><button data-act="cond" data-id="" aria-pressed="${!shop.used}">New</button><button data-act="cond" data-id="1" aria-pressed="${shop.used}">Used</button></div>
     <div class="card" id="links">${links()}</div>
     <p class="mute">These open searches on other sites. Live prices inside the app need partner approval from the sellers.</p>`;
+  },
+  welcome() {
+    return `<h1>Welcome to Disc Bag</h1><p class="mute">Make a free account to keep your bags safe and use them on any phone.</p>
+    ${authForm()}
+    <div class="card"><h2>Without an account you lose</h2><ul class="perks">
+      <li>A backup if you lose, break or reset your phone</li><li>Your bags on a second phone or tablet</li>
+      <li>Automatic syncing of every change</li><li>Getting your discs back after reinstalling the app</li></ul>
+      <p class="mute">You can still use everything else, and make an account later in Settings.</p></div>
+    <button data-act="skip">Continue without an account</button>`;
   },
   switch() {
     return `<h1>Switch bag</h1>
@@ -184,8 +206,11 @@ const screens = {
     <form class="card" data-form="bag">${field('Bag name', 'name', '', 'required maxlength="40" autocomplete="off"')}<button class="primary">Create bag</button></form>`;
   },
   settings() {
+    const pair = (act, a, b, cur) => `<div class="grid">${[a, b].map(([id, label]) => `<button data-act="${act}" data-id="${id}" aria-pressed="${cur === id}">${label}</button>`).join('')}</div>`;
     return `<h1>Settings / Account</h1>
     ${accountCard()}
+    <div class="card"><h2>How you throw</h2><p class="mute">The Gaps chart shows which way your discs finish for you.</p>
+      ${pair('hand', ['right', 'Right hand'], ['left', 'Left hand'], hand())}${pair('style', ['backhand', 'Backhand'], ['forehand', 'Forehand'], style())}</div>
     <div class="card"><h2>Backup</h2><p class="mute">Your discs live only on this phone. Save a backup file now and then.</p>
       <button data-act="backup">Back up my discs</button>
       <label>Restore from a backup file<input id="f-restore" type="file" accept=".json,application/json"></label>
@@ -207,7 +232,7 @@ function render() {
   app.classList.remove('enter'); // only go() and enter() animate, a plain re-render must not replay it
   app.innerHTML = (saveError ? `<p class="card warn" role="alert">${saveError}</p>` : '') + screens[view.tab]();
   const tab = {disc: 'bag', form: 'bag', switch: 'bag', newbag: 'bag', picks: 'gaps'}[view.tab] || view.tab;
-  const nav = document.querySelector('nav');
+  const nav = document.querySelector('nav'); nav.hidden = tab === 'welcome';
   if (!nav.children.length) nav.innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['settings','Settings']]
     .map(([id, name]) => `<button data-tab="${id}">${name}</button>`).join('');
   for (const b of nav.children) { // built once, so the underline can slide between tabs
@@ -249,6 +274,11 @@ const actions = {
   restore() { state = view.pending; save(); go({tab: 'bag'}); },
   clear() { state.discs = []; state.examples = false; save(); render(); },
   switch: () => go({tab: 'switch'}),
+  hand(id) { state.hand = id; save(); render(); },
+  style(id) { state.style = id; save(); render(); },
+  gapbag(id) { state.active = id; view.dot = null; save(); render(); },
+  dot(id) { view.dot = view.dot === id ? null : id; render(); },
+  skip() { skipWelcome(); go({tab: 'bag'}); },
   newbag: () => go({tab: 'newbag'}),
   rename() { view.renaming = true; render(); document.getElementById('f-rename').select(); },
   open: id => go({tab: 'disc', id}),
