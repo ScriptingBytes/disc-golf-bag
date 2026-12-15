@@ -73,7 +73,7 @@ const fillers = label => db.filter(([, , speed, , turn, fade]) => slot({speed, t
   .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
 const overlaps = discs => discs.flatMap((a, i) => discs.slice(i + 1)
   .filter(b => Math.abs(a.speed - b.speed) <= 1 && a.turn === b.turn && a.fade === b.fade)
-  .map(b => a.name + ' and ' + b.name));
+  .map(b => [a, b]));
 
 let view = {tab: 'bag'}, shop = {q: 'Sidewinder', used: false};
 const places = () => [...state.bags, {id: 'storage', name: 'Storage'}, {id: 'lost', name: 'Lost'}];
@@ -84,6 +84,8 @@ const count = n => n + (n === 1 ? ' disc' : ' discs');
 const icon = (d, big) => d.photo
   ? `<img class="disc ${big ? 'big' : ''}" src="${esc(d.photo)}" alt="">`
   : `<span class="disc ${big ? 'big' : ''}" style="background:${esc(d.color)};box-shadow:0 0 14px ${esc(d.color)}"></span>`;
+// overlapped disc images, the first (leftmost) disc on top
+const stack = ds => `<span class="stack">${ds.map((d, i) => `<span class="layer" style="z-index:${ds.length - i}">${icon(d)}</span>`).join('')}</span>`;
 const options = sel => places().map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
 const field = (label, name, value, attrs = '') => `<label>${label}<input id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
 
@@ -135,17 +137,17 @@ const screens = {
   },
   gaps() {
     const bag = gapBag(), list = inPlace(bag.id), spots = {};
-    for (const d of list) (spots[stab(d) + ',' + d.speed] ||= []).push(d.name);
-    const dots = Object.entries(spots).map(([key, names]) => {
+    for (const d of list) (spots[stab(d) + ',' + d.speed] ||= []).push(d);
+    const dots = Object.entries(spots).map(([key, ds]) => {
       const [s, speed] = key.split(',').map(Number);
       const x = Math.min(100, Math.max(0, (5 - s) / 10 * 100)), y = (15 - speed) / 14 * 100;
-      return `<div class="dot ${x > 55 ? 'flip' : ''}" style="left:${x}%;top:${y}%"><span>${esc(names.join(', '))}</span></div>`;
+      return `<div class="dot ${x > 55 ? 'flip' : ''}" style="left:${x}%;top:${y}%">${stack(ds)}<span>${esc(ds.map(d => d.name).join(', '))}</span></div>`;
     }).join('');
     const over = overlaps(list), missing = gaps(list);
     return `<div><h1>Bag gaps</h1><p class="mute">${esc(bag.name)} · right-hand backhand · faster discs are higher</p></div>
     <div class="row mute"><span>Overstable (finishes left)</span><span>Understable (right)</span></div>
     <div class="chart"><div class="plot">${dots}</div></div>
-    ${over.length ? `<div class="card"><h2>Overlap</h2>${over.map(o => `<p>${esc(o)} fly about the same.</p>`).join('')}</div>` : ''}
+    ${over.length ? `<div class="card"><h2>Overlap</h2>${over.map(([a, b]) => `<div class="row">${stack([a, b])}<span>${esc(a.name)} and ${esc(b.name)} fly about the same.</span></div>`).join('')}</div>` : ''}
     <div class="card"><h2>Missing shots</h2>${missing.map(g => `<div class="row"><span>${g}</span><button data-act="picks" data-id="${g}" aria-label="Choose a disc: ${g}">Choose a disc</button></div>`).join('') || '<p>Every speed and shape is covered.</p>'}</div>`;
   },
   picks() {
@@ -170,6 +172,7 @@ const screens = {
       <label>Restore from a backup file<input id="f-restore" type="file" accept=".json,application/json"></label>
       ${view.message ? `<p class="warn" role="alert">${view.message}</p>` : ''}
       ${view.pending ? `<button class="danger" data-act="restore">Replace my ${count(state.discs.length)} with ${count(view.pending.discs.length)} from the file</button>` : ''}</div>
+    ${state.bags.some(b => b.id === state.active) ? `<form class="card" data-form="rename">${field('Rename ' + esc(activePlace().name), 'rename', activePlace().name, 'required maxlength="40"')}<button>Rename bag</button></form>` : ''}
     <form class="card" data-form="bag">${field('New bag name', 'name', '', 'required maxlength="40"')}<button>Create bag</button></form>
     ${state.bags.length > 1 && state.bags.some(b => b.id === state.active) ? `<button class="danger" data-act="dropbag">${view.confirm ? 'Tap again. Its discs move to Storage' : 'Delete ' + esc(activePlace().name)}</button>` : ''}`;
   }
@@ -349,6 +352,9 @@ document.addEventListener('submit', async e => {
   if (type === 'throw') {
     state.discs.find(d => d.id === view.id).throws.push({feet: +f.feet, style: f.style, angle: f.angle, date: new Date().toLocaleDateString()});
     save(); render();
+  } else if (type === 'rename') {
+    if (!f.rename.trim()) return;
+    state.bags.find(b => b.id === state.active).name = f.rename.trim(); save(); render();
   } else if (type === 'bag') {
     if (!f.name.trim()) return;
     const bag = {id: uid(), name: f.name.trim()};

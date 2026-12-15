@@ -21,6 +21,13 @@ with sync_playwright() as p:
     def enter(sel, value): pg.fill(sel, value); pg.press(sel, 'Tab')
 
     nav('Gaps'); assert 'Destroyer and Wraith' in text()
+    # overlapping disc images: the leftmost disc is painted last, so it is on top
+    names = pg.eval_on_selector_all('.card .stack', 'els => els.map(e => e.children.length)'); assert names and names[0] == 2, 'overlap images'
+    assert pg.evaluate('''() => { const s = document.querySelector(".card .stack"), [a, b] = [...s.children].map(e => e.getBoundingClientRect());
+      const top = document.elementFromPoint((b.left + a.right) / 2, (a.top + a.bottom) / 2); return a.left < b.left && b.left < a.right && s.children[0].contains(top) }'''), 'left disc must be on top'
+    pg.click('nav >> text=My bags')
+    pg.fill('#f-rename', 'Course bag'); pg.click('text=Rename bag'); assert 'Course bag' in text(), 'rename'
+    nav('Gaps'); assert 'Course bag' in text(), 'renamed bag shows on gaps'
     pg.click('[aria-label="Choose a disc: Understable distance driver"]')
     assert pg.locator('#f-pickbrand option').count() > 10, 'only a few brands'
     pg.select_option('#f-pickbrand', 'Discraft'); first = pg.locator('button.item').first
