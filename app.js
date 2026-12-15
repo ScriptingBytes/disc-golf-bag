@@ -195,11 +195,22 @@ function render() {
   if (view.tab === 'disc' && !state.discs.some(d => d.id === view.id)) view = {tab: 'bag'};
   app.innerHTML = (saveError ? `<p class="card warn" role="alert">${saveError}</p>` : '') + screens[view.tab]();
   const tab = {disc: 'bag', form: 'bag', picks: 'gaps'}[view.tab] || view.tab;
-  document.querySelector('nav').innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['bags','My bags']]
-    .map(([id, name]) => `<button data-tab="${id}" ${id === tab ? 'aria-current="page"' : ''}>${name}</button>`).join('');
+  const nav = document.querySelector('nav');
+  if (!nav.children.length) nav.innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['bags','My bags']]
+    .map(([id, name]) => `<button data-tab="${id}">${name}</button>`).join('');
+  for (const b of nav.children) { // built once, so the underline can slide between tabs
+    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
 }
-function go(next) { history.pushState(next, ''); view = next; render(); scrollTo(0, 0); }
-addEventListener('popstate', e => { view = e.state || {tab: 'bag'}; render(); });
+// play the entrance animation (rise in, staggered) only when the screen changes, not on every re-render
+function enter() {
+  const app = document.getElementById('app');
+  app.classList.remove('enter'); void app.offsetWidth;
+  [...app.children].forEach((c, i) => c.style.animationDelay = Math.min(i, 10) * 30 + 'ms');
+  app.classList.add('enter');
+}
+function go(next) { history.pushState(next, ''); view = next; render(); enter(); scrollTo(0, 0); }
+addEventListener('popstate', e => { view = e.state || {tab: 'bag'}; render(); enter(); });
 
 const actions = {
   ...cloudActions,
@@ -386,6 +397,6 @@ document.addEventListener('submit', async e => {
 });
 
 history.replaceState(view, '');
-render();
+render(); enter();
 navigator.storage?.persist?.(); // ask the browser not to evict the bag
 if (!window.Capacitor) navigator.serviceWorker?.register('sw.js'); // the APK already holds its files

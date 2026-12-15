@@ -31,6 +31,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute
 .stack .disc{width:28px;height:28px;box-sizing:border-box;border:2px solid var(--card)}.row>.stack+span{flex:1;margin-left:12px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav button{border:0;border-radius:0;min-height:58px;color:var(--mute)}
+nav button{box-shadow:inset 0 -3px 0 transparent}
 nav button[aria-current]{background:transparent;color:var(--glow);box-shadow:inset 0 -3px 0 var(--glow)}
 .cam{position:fixed;inset:0;z-index:10;background:#000;overflow:hidden}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -39,3 +40,16 @@ nav button[aria-current]{background:transparent;color:var(--glow);box-shadow:ins
 .cam .bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:12px;padding:16px max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-bottom,0px))}
 .cam .bar button{flex:1;background:rgba(18,18,22,.8)}.cam .bar .primary{background:var(--accent);font-size:17px;letter-spacing:.04em;white-space:nowrap}
 #shot-preview{display:flex;align-items:center;gap:8px}
+
+/* motion */
+button,.btn{transition:transform .12s ease,background-color .2s,color .2s,border-color .2s,opacity .2s,box-shadow .25s}
+button:active,.btn:active{transform:scale(.97)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes pop{from{opacity:0;transform:scale(.3)}}
+@keyframes fade{from{opacity:0}}
+@keyframes ring{from{opacity:0;transform:translate(-50%,-50%) scale(.92)}}
+#app.enter>*{animation:rise .32s cubic-bezier(.2,.7,.2,1) backwards}
+#app.enter .dot .layer{animation:pop .45s cubic-bezier(.3,1.4,.5,1) .3s backwards}
+form[data-form=rename]{animation:rise .2s ease-out}
+.cam{animation:fade .2s ease-out}.ring{animation:ring .45s ease-out backwards}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
