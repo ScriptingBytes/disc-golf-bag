@@ -58,6 +58,7 @@ state = state || sample();
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); saveError = ''; }
   catch (e) { saveError = 'Could not save. Browser storage is full or blocked, so recent changes will be lost on close.'; }
+  cloudSaved();
 }
 
 // stability = turn + fade
@@ -176,6 +177,7 @@ const screens = {
       <label>Restore from a backup file<input id="f-restore" type="file" accept=".json,application/json"></label>
       ${view.message ? `<p class="warn" role="alert">${view.message}</p>` : ''}
       ${view.pending ? `<button class="danger" data-act="restore">Replace my ${count(state.discs.length)} with ${count(view.pending.discs.length)} from the file</button>` : ''}</div>
+    ${accountCard()}
     <form class="card" data-form="bag">${field('New bag name', 'name', '', 'required maxlength="40"')}<button>Create bag</button></form>
     ${state.bags.length > 1 && state.bags.some(b => b.id === state.active) ? `<button class="danger" data-act="dropbag">${view.confirm ? 'Tap again. Its discs move to Storage' : 'Delete ' + esc(activePlace().name)}</button>` : ''}`;
   }
@@ -200,6 +202,7 @@ function go(next) { history.pushState(next, ''); view = next; render(); scrollTo
 addEventListener('popstate', e => { view = e.state || {tab: 'bag'}; render(); });
 
 const actions = {
+  ...cloudActions,
   async backup() {
     const data = JSON.stringify(state), name = 'disc-golf-bag-backup.json';
     if (window.Capacitor?.isNativePlatform()) { // the Android web view ignores download links, so use the share sheet
@@ -356,6 +359,8 @@ document.addEventListener('submit', async e => {
   if (type === 'throw') {
     state.discs.find(d => d.id === view.id).throws.push({feet: +f.feet, style: f.style, angle: f.angle, date: new Date().toLocaleDateString()});
     save(); render();
+  } else if (type === 'auth') {
+    await auth(e.submitter?.dataset.mode, f);
   } else if (type === 'rename') {
     if (!f.rename.trim()) return;
     state.bags.find(b => b.id === state.active).name = f.rename.trim(); view.renaming = false; save(); render();

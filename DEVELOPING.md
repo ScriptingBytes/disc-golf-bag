@@ -17,3 +17,10 @@ Discs are saved on the device only. Use My bags > Back up to keep a copy.
 ## Before a public launch
 
 `discs.js` comes from github.com/Tcutts713/disc_golf_discs, which collected it from trydiscs.com. Get permission from the source first.
+
+## Accounts (Supabase)
+
+Accounts are optional and off until `config.js` has a project URL and anon key.
+1. Create a Supabase project, then run `supabase.sql` in its SQL editor.
+2. Put the project URL and anon key in `config.js`.
+3. `python3 test_cloud.py` checks sign-up, sync, a second phone and conflicts against a fake server.

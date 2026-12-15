@@ -1,0 +1,14 @@
+-- Run once in the Supabase SQL editor. One row per person holds their whole bag.
+create table public.user_data (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_data enable row level security;
+create policy "own row" on public.user_data for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+-- the server stamps the time, so phones with wrong clocks cannot win a sync
+create function public.touch() returns trigger language plpgsql set search_path = '' as $$
+begin new.updated_at = now(); return new; end $$;
+create trigger touch before insert or update on public.user_data
+  for each row execute function public.touch();
