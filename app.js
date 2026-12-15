@@ -301,12 +301,13 @@ document.addEventListener('change', async e => {
   save(); if (what === 'move') render();
 });
 
+const PHOTO = 512; // pixels per side, about 50 KB each, sharp enough for the disc screen
 // full-screen camera with a circle to line the disc up in; the circle is exactly the part that gets saved
 async function camera(form) {
   const note = document.getElementById('shot-preview');
   if (!navigator.mediaDevices?.getUserMedia) { note.textContent = 'Camera not available here. Pick a photo instead.'; return; }
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false}); }
+  try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}); }
   catch (err) { note.textContent = 'Camera blocked. Allow it in your settings, or pick a photo instead.'; return; }
   const box = document.createElement('div');
   box.className = 'cam'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Take a photo of the disc');
@@ -319,10 +320,11 @@ async function camera(form) {
     if (what === 'cancel') close();
     if (what === 'snap' && video.videoWidth) {
       const ew = video.clientWidth, eh = video.clientHeight, k = Math.max(ew / video.videoWidth, eh / video.videoHeight);
-      const d = Math.min(ew, eh) * 0.7; // same size as the ring in style.css
-      const c = document.createElement('canvas'); c.width = c.height = 176;
-      c.getContext('2d').drawImage(video, ((ew - d) / 2 + (video.videoWidth * k - ew) / 2) / k, ((eh - d) / 2 + (video.videoHeight * k - eh) / 2) / k, d / k, d / k, 0, 0, 176, 176);
-      form.dataset.shot = c.toDataURL('image/jpeg', 0.85);
+      const d = Math.min(ew, eh) * 0.88; // same size as the ring in style.css
+      const c = document.createElement('canvas'); c.width = c.height = PHOTO;
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+      g.drawImage(video, ((ew - d) / 2 + (video.videoWidth * k - ew) / 2) / k, ((eh - d) / 2 + (video.videoHeight * k - eh) / 2) / k, d / k, d / k, 0, 0, PHOTO, PHOTO);
+      form.dataset.shot = c.toDataURL('image/jpeg', 0.9);
       note.innerHTML = `<img class="disc" src="${form.dataset.shot}" alt="Your photo"> Photo ready`;
       close();
     }
@@ -335,9 +337,10 @@ async function camera(form) {
 async function shrink(file) {
   const img = await createImageBitmap(file);
   const side = Math.min(img.width, img.height), c = document.createElement('canvas');
-  c.width = c.height = 176;
-  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 176, 176);
-  return c.toDataURL('image/jpeg', 0.85);
+  c.width = c.height = PHOTO;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, PHOTO, PHOTO);
+  return c.toDataURL('image/jpeg', 0.9);
 }
 
 document.addEventListener('submit', async e => {

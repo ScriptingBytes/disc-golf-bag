@@ -30,6 +30,7 @@ with sync_playwright() as p:
     nav('Bag'); pg.click('text=Add a disc')
     pg.click('text=Use the camera'); pg.wait_for_selector('.cam .ring'); pg.wait_for_function('document.querySelector(".cam video").videoWidth > 0')
     pg.click('[data-cam=snap]'); assert pg.locator('.cam').count() == 0 and pg.locator('#shot-preview img').count() == 1, 'camera shot'
+    assert pg.eval_on_selector('#shot-preview img', 'i => i.naturalWidth') == 512, 'low-resolution photo'
     enter('#f-name', 'Camera disc'); pg.fill('#f-speed', '5'); pg.fill('#f-glide', '5'); pg.fill('#f-turn', '0'); pg.fill('#f-fade', '2')
     pg.click('text=Save disc'); assert pg.locator('button.item:has-text("Camera disc") img.disc').count() == 1, 'photo not saved'
     pg.click('text=Add a disc'); pg.click('text=Use the camera'); pg.click('[data-cam=cancel]'); assert pg.locator('.cam').count() == 0
