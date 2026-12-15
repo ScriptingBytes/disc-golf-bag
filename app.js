@@ -92,7 +92,11 @@ const field = (label, name, value, attrs = '') => `<label>${label}<input id="f-$
 const screens = {
   bag() {
     const p = activePlace(), list = inPlace(p.id).sort((a, b) => b.speed - a.speed);
-    return `<div class="row"><div><h1>${esc(p.name)}</h1><p class="mute">${count(list.length)} · speed, glide, turn, fade</p></div><button data-tab="bags">Switch</button></div>
+    const own = state.bags.some(b => b.id === p.id);
+    const title = view.renaming && own
+      ? `<form class="row" data-form="rename"><input id="f-rename" name="rename" value="${esc(p.name)}" required maxlength="40" aria-label="Bag name"><button>Save</button></form>`
+      : `<h1>${esc(p.name)}${own ? '<button class="pencil" data-act="rename" aria-label="Rename this bag"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M22 24H2v-4h20v4zM13.06 5.19l3.75 3.75L7.75 18H4v-3.75l9.06-9.06zm4.82 2.68l-3.75-3.75 1.83-1.83c.39-.39 1.02-.39 1.41 0l2.34 2.34c.39.39.39 1.02 0 1.41l-1.83 1.83z"/></svg></button>' : ''}</h1>`;
+    return `<div class="row"><div>${title}<p class="mute">${count(list.length)} · speed, glide, turn, fade</p></div><button data-tab="bags">Switch</button></div>
     ${state.examples ? '<div class="card"><p>These are example discs. Add your own, or start with an empty bag.</p><button data-act="clear">Remove the examples</button></div>' : ''}
     ${list.map(d => `<button class="item" data-act="open" data-id="${esc(d.id)}">${icon(d)}<span class="grow">${esc(d.name)}<br><span class="mute">${esc(d.brand)} ${esc(d.plastic)}</span></span><span class="num">${d.speed} ${d.glide} ${d.turn} ${d.fade}</span></button>`).join('') || '<p class="mute">Nothing here yet. Add a disc to start.</p>'}
     <button class="primary" data-act="new">Add a disc</button>`;
@@ -172,7 +176,6 @@ const screens = {
       <label>Restore from a backup file<input id="f-restore" type="file" accept=".json,application/json"></label>
       ${view.message ? `<p class="warn" role="alert">${view.message}</p>` : ''}
       ${view.pending ? `<button class="danger" data-act="restore">Replace my ${count(state.discs.length)} with ${count(view.pending.discs.length)} from the file</button>` : ''}</div>
-    ${state.bags.some(b => b.id === state.active) ? `<form class="card" data-form="rename">${field('Rename ' + esc(activePlace().name), 'rename', activePlace().name, 'required maxlength="40"')}<button>Rename bag</button></form>` : ''}
     <form class="card" data-form="bag">${field('New bag name', 'name', '', 'required maxlength="40"')}<button>Create bag</button></form>
     ${state.bags.length > 1 && state.bags.some(b => b.id === state.active) ? `<button class="danger" data-act="dropbag">${view.confirm ? 'Tap again. Its discs move to Storage' : 'Delete ' + esc(activePlace().name)}</button>` : ''}`;
   }
@@ -217,6 +220,7 @@ const actions = {
   },
   restore() { state = view.pending; save(); go({tab: 'bag'}); },
   clear() { state.discs = []; state.examples = false; save(); render(); },
+  rename() { view.renaming = true; render(); document.getElementById('f-rename').select(); },
   open: id => go({tab: 'disc', id}),
   new: () => go({tab: 'form'}),
   edit: () => go({tab: 'form', id: view.id}),
@@ -354,7 +358,7 @@ document.addEventListener('submit', async e => {
     save(); render();
   } else if (type === 'rename') {
     if (!f.rename.trim()) return;
-    state.bags.find(b => b.id === state.active).name = f.rename.trim(); save(); render();
+    state.bags.find(b => b.id === state.active).name = f.rename.trim(); view.renaming = false; save(); render();
   } else if (type === 'bag') {
     if (!f.name.trim()) return;
     const bag = {id: uid(), name: f.name.trim()};
