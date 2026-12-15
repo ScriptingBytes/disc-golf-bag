@@ -7,7 +7,7 @@ let me = null, rev = 0, timer, sending = false;
 const sync = {text: '', choice: null};
 const meta = () => { try { return JSON.parse(localStorage.getItem(META)) || {}; } catch (e) { return {}; } };
 const setMeta = m => { try { localStorage.setItem(META, JSON.stringify(m)); } catch (e) {} };
-const status = text => { sync.text = text; if (view.tab === 'bags') render(); }; // never re-render a form someone is typing in
+const status = text => { sync.text = text; if (view.tab === 'settings') render(); }; // never re-render a form someone is typing in
 
 function cloudSaved() { // called after every local save
   setMeta({...meta(), edited: true, ...(me && {user: me.id, dirty: true})}); // edited: this phone no longer holds only the examples

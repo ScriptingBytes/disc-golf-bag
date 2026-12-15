@@ -29,6 +29,13 @@ with sync_playwright() as p:
     pg.fill('#f-rename', 'Course bag'); pg.click('text=Save'); assert 'course bag' in text().lower(), 'rename'
     assert pg.locator('[aria-label="Rename this bag"]').count() == 1
     nav('Gaps'); assert 'Course bag' in text(), 'renamed bag shows on gaps'
+    # switch and new-bag icons live on the Bag tab
+    nav('Bag'); assert pg.locator('[aria-label="Switch bag"]').count() == 1 and pg.locator('[aria-label="New bag"]').count() == 1
+    pg.click('[aria-label="New bag"]'); pg.fill('#f-name', 'Backup bag'); pg.click('text=Create bag')
+    pg.wait_for_selector('h1:has-text("Backup bag")'); assert 'nothing here yet' in text().lower(), 'new bag is empty and shown'
+    pg.click('[aria-label="Switch bag"]'); pg.click('.item:has-text("Course bag")'); pg.wait_for_selector('h1:has-text("Course bag")')
+    assert 'Settings' in pg.inner_text('nav') and 'My bags' not in pg.inner_text('nav')
+    nav('Gaps')
     pg.click('[aria-label="Choose a disc: Understable distance driver"]')
     assert pg.locator('#f-pickbrand option').count() > 10, 'only a few brands'
     pg.select_option('#f-pickbrand', 'Discraft'); first = pg.locator('button.item').first
@@ -52,14 +59,14 @@ with sync_playwright() as p:
     pg.go_back(); assert 'add a disc' in text().lower(), 'back button'
     pg.reload(); assert 'Sidewinder' in text(), 'not saved'
 
-    nav('My bags')
+    nav('Settings')
     with pg.expect_download() as dl: pg.click('text=Back up my discs')
     backup = tmp / 'backup.json'; dl.value.save_as(backup)
     nav('Bag'); pg.click('text=Remove the examples'); assert 'Sidewinder' not in text()
-    nav('My bags'); pg.set_input_files('#f-restore', str(backup)); pg.click('text=from the file'); assert 'Sidewinder' in text(), 'restore'
+    nav('Settings'); pg.set_input_files('#f-restore', str(backup)); pg.click('text=from the file'); assert 'Sidewinder' in text(), 'restore'
 
     bad = tmp / 'bad.json'; bad.write_text('{"nope":1}')
-    nav('My bags'); pg.set_input_files('#f-restore', str(bad)); pg.wait_for_selector('text=not a disc bag backup')
+    nav('Settings'); pg.set_input_files('#f-restore', str(bad)); pg.wait_for_selector('text=not a disc bag backup')
     bad.write_text('{"bags":[{"id":"main","name":"<img src=x onerror=alert(1)>"}],"discs":[{"name":"x","speed":"<b>","color":"url(//e)","bag":"main"}]}')
     pg.set_input_files('#f-restore', str(bad)); pg.click('text=from the file')
     assert pg.locator('#app img, #app b').count() == 0, 'markup from a backup file ran'
@@ -71,7 +78,7 @@ with sync_playwright() as p:
     app.add_init_script("""window.shared = null; window.Capacitor = {isNativePlatform: () => true, Plugins: {
         Filesystem: {writeFile: async o => { window.written = o.data; return {uri: 'file:///cache/' + o.path}; }},
         Share: {share: async o => { window.shared = o.files[0]; }}}};""")
-    app.goto(pg.url); app.click('nav >> text=My bags'); app.click('text=Back up my discs')
+    app.goto(pg.url); app.click('nav >> text=Settings'); app.click('text=Back up my discs')
     app.wait_for_function('window.shared')
     assert app.evaluate('JSON.parse(window.written).bags.length') >= 1
     assert not errors, errors

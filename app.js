@@ -90,14 +90,19 @@ const stack = ds => `<span class="stack">${ds.map((d, i) => `<span class="layer"
 const options = sel => places().map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
 const field = (label, name, value, attrs = '') => `<label>${label}<input id="f-${name}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
 
+const ico = (act, label, vb, svg) => `<button class="ico" data-act="${act}" aria-label="${label}"><svg viewBox="${vb}" width="22" height="22" fill="currentColor">${svg}</svg></button>`;
+const PENCIL = '<path d="M22 24H2v-4h20v4zM13.06 5.19l3.75 3.75L7.75 18H4v-3.75l9.06-9.06zm4.82 2.68l-3.75-3.75 1.83-1.83c.39-.39 1.02-.39 1.41 0l2.34 2.34c.39.39.39 1.02 0 1.41l-1.83 1.83z"/>';
+const SWAP = '<path d="M888 72L648 312H792V624H456V816H840A144 144 0 0 0 984 672V312H1128Z"/><path d="M312 1128L72 888H216V528A144 144 0 0 1 360 384H744V576H408V888H552Z"/>';
+const PLUS = '<circle cx="600" cy="600" r="450" fill="none" stroke="currentColor" stroke-width="75"/><path d="M562 374h75v188h188v75h-188v188h-75v-188h-188v-75h188z"/>';
+
 const screens = {
   bag() {
     const p = activePlace(), list = inPlace(p.id).sort((a, b) => b.speed - a.speed);
     const own = state.bags.some(b => b.id === p.id);
     const title = view.renaming && own
       ? `<form class="row" data-form="rename"><input id="f-rename" name="rename" value="${esc(p.name)}" required maxlength="40" aria-label="Bag name"><button>Save</button></form>`
-      : `<h1>${esc(p.name)}${own ? '<button class="pencil" data-act="rename" aria-label="Rename this bag"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M22 24H2v-4h20v4zM13.06 5.19l3.75 3.75L7.75 18H4v-3.75l9.06-9.06zm4.82 2.68l-3.75-3.75 1.83-1.83c.39-.39 1.02-.39 1.41 0l2.34 2.34c.39.39.39 1.02 0 1.41l-1.83 1.83z"/></svg></button>' : ''}</h1>`;
-    return `<div class="row"><div>${title}<p class="mute">${count(list.length)} · speed, glide, turn, fade</p></div><button data-tab="bags">Switch</button></div>
+      : `<h1>${esc(p.name)}${own ? ico('rename', 'Rename this bag', '0 0 24 24', PENCIL) : ''}${ico('switch', 'Switch bag', '0 0 1200 1200', SWAP)}${ico('newbag', 'New bag', '0 0 1200 1200', PLUS)}</h1>`;
+    return `<div>${title}<p class="mute">${count(list.length)} · speed, glide, turn, fade</p></div>
     ${state.examples ? '<div class="card"><p>These are example discs. Add your own, or start with an empty bag.</p><button data-act="clear">Remove the examples</button></div>' : ''}
     ${list.map(d => `<button class="item" data-act="open" data-id="${esc(d.id)}">${icon(d)}<span class="grow">${esc(d.name)}<br><span class="mute">${esc(d.brand)} ${esc(d.plastic)}</span></span><span class="num">${d.speed} ${d.glide} ${d.turn} ${d.fade}</span></button>`).join('') || '<p class="mute">Nothing here yet. Add a disc to start.</p>'}
     <button class="primary" data-act="new">Add a disc</button>`;
@@ -169,17 +174,23 @@ const screens = {
     <div class="card" id="links">${links()}</div>
     <p class="mute">These open searches on other sites. Live prices inside the app need partner approval from the sellers.</p>`;
   },
-  bags() {
-    return `<h1>My bags</h1>
+  switch() {
+    return `<h1>Switch bag</h1>
     ${places().map(p => `<button class="item" data-act="pick" data-id="${esc(p.id)}"><span class="grow">${esc(p.name)}<br><span class="mute">${count(inPlace(p.id).length)}${p.id === state.active ? ' · showing' : ''}</span></span></button>`).join('')}
+    ${state.bags.length > 1 && state.bags.some(b => b.id === state.active) ? `<button class="danger" data-act="dropbag">${view.confirm ? 'Tap again. Its discs move to Storage' : 'Delete ' + esc(activePlace().name)}</button>` : ''}`;
+  },
+  newbag() {
+    return `<h1>New bag</h1>
+    <form class="card" data-form="bag">${field('Bag name', 'name', '', 'required maxlength="40" autocomplete="off"')}<button class="primary">Create bag</button></form>`;
+  },
+  settings() {
+    return `<h1>Settings / Account</h1>
+    ${accountCard()}
     <div class="card"><h2>Backup</h2><p class="mute">Your discs live only on this phone. Save a backup file now and then.</p>
       <button data-act="backup">Back up my discs</button>
       <label>Restore from a backup file<input id="f-restore" type="file" accept=".json,application/json"></label>
       ${view.message ? `<p class="warn" role="alert">${view.message}</p>` : ''}
-      ${view.pending ? `<button class="danger" data-act="restore">Replace my ${count(state.discs.length)} with ${count(view.pending.discs.length)} from the file</button>` : ''}</div>
-    ${accountCard()}
-    <form class="card" data-form="bag">${field('New bag name', 'name', '', 'required maxlength="40"')}<button>Create bag</button></form>
-    ${state.bags.length > 1 && state.bags.some(b => b.id === state.active) ? `<button class="danger" data-act="dropbag">${view.confirm ? 'Tap again. Its discs move to Storage' : 'Delete ' + esc(activePlace().name)}</button>` : ''}`;
+      ${view.pending ? `<button class="danger" data-act="restore">Replace my ${count(state.discs.length)} with ${count(view.pending.discs.length)} from the file</button>` : ''}</div>`;
   }
 };
 
@@ -195,9 +206,9 @@ function render() {
   if (view.tab === 'disc' && !state.discs.some(d => d.id === view.id)) view = {tab: 'bag'};
   app.classList.remove('enter'); // only go() and enter() animate, a plain re-render must not replay it
   app.innerHTML = (saveError ? `<p class="card warn" role="alert">${saveError}</p>` : '') + screens[view.tab]();
-  const tab = {disc: 'bag', form: 'bag', picks: 'gaps'}[view.tab] || view.tab;
+  const tab = {disc: 'bag', form: 'bag', switch: 'bag', newbag: 'bag', picks: 'gaps'}[view.tab] || view.tab;
   const nav = document.querySelector('nav');
-  if (!nav.children.length) nav.innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['bags','My bags']]
+  if (!nav.children.length) nav.innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['settings','Settings']]
     .map(([id, name]) => `<button data-tab="${id}">${name}</button>`).join('');
   for (const b of nav.children) { // built once, so the underline can slide between tabs
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -237,6 +248,8 @@ const actions = {
   },
   restore() { state = view.pending; save(); go({tab: 'bag'}); },
   clear() { state.discs = []; state.examples = false; save(); render(); },
+  switch: () => go({tab: 'switch'}),
+  newbag: () => go({tab: 'newbag'}),
   rename() { view.renaming = true; render(); document.getElementById('f-rename').select(); },
   open: id => go({tab: 'disc', id}),
   new: () => go({tab: 'form'}),
@@ -256,7 +269,7 @@ const actions = {
     if (!view.confirm) { view.confirm = true; return render(); }
     inPlace(state.active).forEach(d => d.bag = 'storage');
     state.bags = state.bags.filter(b => b.id !== state.active);
-    state.active = state.bags[0].id; save(); go({tab: 'bags'});
+    state.active = state.bags[0].id; save(); go({tab: 'switch'});
   }
 };
 
@@ -381,7 +394,7 @@ document.addEventListener('submit', async e => {
   } else if (type === 'bag') {
     if (!f.name.trim()) return;
     const bag = {id: uid(), name: f.name.trim()};
-    state.bags.push(bag); state.active = bag.id; save(); render();
+    state.bags.push(bag); state.active = bag.id; save(); go({tab: 'bag'});
   } else {
     if (!f.name.trim()) return;
     const button = form.querySelector('.primary'); button.disabled = true;

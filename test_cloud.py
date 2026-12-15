@@ -32,7 +32,7 @@ def phone(b):
     ctx.route('https://fake.supabase.co/**', fake); pg = ctx.new_page(); pg.goto(URL); PAGES.append(pg); return pg
 def nav(pg, name): pg.click(f'nav >> text={name}')
 def sign_in(pg, mode='Sign in'):
-    nav(pg, 'My bags'); pg.fill('#f-email', 'me@example.com'); pg.fill('#f-password', 'password1'); pg.click(f'button:text-is("{mode}")')
+    nav(pg, 'Settings'); pg.fill('#f-email', 'me@example.com'); pg.fill('#f-password', 'password1'); pg.click(f'button:text-is("{mode}")')
 def add_disc(pg, name):
     nav(pg, 'Bag'); pg.click('text=Add a disc'); pg.fill('#f-name', name); pg.click('text=Save disc')
 def wait(cond, what, pg=None):
@@ -45,7 +45,7 @@ names = lambda: [d['name'] for d in store['row']['data']['discs']] if store['row
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-fake-ui-for-media-stream'])
     # no keys configured: no account card at all
-    plain = b.new_page(); plain.goto(URL); nav(plain, 'My bags'); assert 'Account' not in plain.inner_text('body'), 'card without keys'
+    plain = b.new_page(); plain.goto(URL); nav(plain, 'Settings'); assert 'Account' not in plain.inner_text('body'), 'card without keys'
 
     one = phone(b); sign_in(one, 'Create account'); one.wait_for_selector('text=me@example.com')
     assert store['row'] is None, 'example discs must not be uploaded'

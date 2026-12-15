@@ -26,7 +26,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute
 .plot{position:absolute;inset:24px 16px}
 .dot{position:absolute;transform:translate(-50%,-50%)}
 .dot>span:not(.stack){position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);white-space:nowrap}.dot.flip>span:not(.stack){left:auto;right:calc(100% + 6px)}
-.pencil{display:inline-flex;vertical-align:middle;margin-left:10px;min-height:0;padding:6px;border:0;background:none;color:var(--fg);opacity:.45}.pencil:active{opacity:.9}
+.ico{display:inline-flex;vertical-align:middle;margin-left:4px;min-height:0;padding:6px;border:0;background:none;color:var(--fg);opacity:.45}.ico:active{opacity:.9}
 .stack{display:inline-flex;flex-shrink:0}.layer{position:relative;display:flex}.layer:not(:first-child){margin-left:-12px}
 .stack .disc{width:28px;height:28px;box-sizing:border-box;border:2px solid var(--card)}.row>.stack+span{flex:1;margin-left:12px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom,0px)}

@@ -12,7 +12,7 @@ Installable web app: track discs, bags and throws, spot gaps, search shops. Work
 GitHub builds the APK on every push to `main` (`.github/workflows/android.yml`).
 To publish it under Releases, add a repository secret `ANDROID_KEYSTORE_B64` (Settings > Secrets and variables > Actions): the base64 text of a keystore with alias `androiddebugkey` and password `android`. Keep that file private. Android only installs updates signed with the same key.
 
-Discs are saved on the device only. Use My bags > Back up to keep a copy.
+Discs are saved on the device only. Use Settings > Back up to keep a copy.
 
 ## Before a public launch
 
