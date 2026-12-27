@@ -11,7 +11,7 @@ button,.btn{font:600 15px var(--body);min-height:44px;padding:0 16px;border-radi
 .primary{border-color:var(--accent);background:var(--accent);color:var(--on);font:600 16px var(--body);min-height:50px}
 .danger{border-color:var(--warn);color:var(--warn)}
 [aria-pressed="true"],.chips button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:var(--on)}
-input,select{font:16px var(--body);height:44px;box-sizing:border-box;width:100%;padding:0 14px;border:1px solid transparent;border-radius:14px;background:var(--card);color:var(--fg)}
+input,select{font:16px var(--body);height:44px;box-sizing:border-box;width:100%;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--fg)}
 input[type=file]{padding:9px}input[type=color]{padding:4px}
 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);min-width:0}
 :focus-visible{outline:3px solid var(--glow);outline-offset:2px}
@@ -65,3 +65,5 @@ form[data-form=rename]{animation:rise .2s ease-out}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.chips.scroll button{flex:none}
 .perks{margin:0 0 10px;padding-left:20px}.perks li{margin:6px 0}
 nav[hidden]{display:none}
+
+#f-search{background:var(--card);border-color:transparent}
