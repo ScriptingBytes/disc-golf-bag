@@ -36,3 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "build-$GITHUB_RUN_NUMBER" disc-bag.apk --title "Disc Bag build $GITHUB_RUN_NUMBER" --target "$GITHUB_SHA"
+      - name: Remove older builds
+        if: env.KEYSTORE_B64 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release list --json tagName -q '.[].tagName' | grep -vx "build-$GITHUB_RUN_NUMBER" | xargs -r -n1 gh release delete --cleanup-tag --yes
