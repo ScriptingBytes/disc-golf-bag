@@ -37,7 +37,7 @@ def nav(pg, name): pg.click(f'nav >> text={name}')
 def sign_in(pg, mode='Sign in'):
     nav(pg, 'Settings'); pg.fill('#f-email', 'me@example.com'); pg.fill('#f-password', 'password1'); pg.click(f'button:text-is("{mode}")')
 def add_disc(pg, name):
-    nav(pg, 'Bag'); pg.click('text=Add a disc'); pg.fill('#f-name', name); pg.click('text=Save disc')
+    nav(pg, 'Bag'); pg.click('[aria-label="Add a disc"]'); pg.fill('#f-name', name); pg.click('text=Save disc')
 def wait(cond, what, pg=None):
     for _ in range(80):
         if cond(): return

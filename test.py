@@ -60,21 +60,21 @@ with sync_playwright() as p:
     assert 'Discraft' in first.inner_text(); first.click()
     assert pg.input_value('#f-q').startswith('Discraft ')
     pg.go_back(); assert pg.input_value('#f-pickbrand') == 'Discraft', 'brand lost on back'
-    nav('Bag'); pg.click('text=Add a disc')
+    nav('Bag'); pg.click('[aria-label="Add a disc"]')
     pg.click('text=Use the camera'); pg.wait_for_selector('.cam .ring'); pg.wait_for_function('document.querySelector(".cam video").videoWidth > 0')
     pg.click('[data-cam=snap]'); assert pg.locator('.cam').count() == 0 and pg.locator('#shot-preview img').count() == 1, 'camera shot'
     assert pg.eval_on_selector('#shot-preview img', 'i => i.naturalWidth') == 512, 'low-resolution photo'
     enter('#f-name', 'Camera disc'); pg.fill('#f-speed', '5'); pg.fill('#f-glide', '5'); pg.fill('#f-turn', '0'); pg.fill('#f-fade', '2')
     pg.click('text=Save disc'); assert pg.locator('button.item:has-text("Camera disc") img.disc').count() == 1, 'photo not saved'
-    pg.click('text=Add a disc'); pg.click('text=Use the camera'); pg.click('[data-cam=cancel]'); assert pg.locator('.cam').count() == 0
+    pg.click('[aria-label="Add a disc"]'); pg.click('text=Use the camera'); pg.click('[data-cam=cancel]'); assert pg.locator('.cam').count() == 0
     pg.click('text=Cancel')
-    nav('Bag'); pg.click('text=Add a disc')
+    nav('Bag'); pg.click('[aria-label="Add a disc"]')
     pg.focus('#f-name'); assert pg.locator('#names option').count() == 0
     enter('#f-brand', 'Innova'); pg.focus('#f-name'); assert pg.locator('#names option').count() > 100
     enter('#f-name', 'Sidewinder'); assert pg.input_value('#f-turn') == '-3'
     pg.set_input_files('#f-photo', str(pathlib.Path(__file__).parent / 'icon-192.png')); pg.click('text=Save disc')
     pg.click('button.item:has-text("Sidewinder")'); pg.fill('#f-feet', '300'); pg.click('text=Save throw'); assert '300 ft' in text()
-    pg.go_back(); assert 'add a disc' in text().lower(), 'back button'
+    pg.go_back(); assert pg.locator('.item').count() > 0, 'back button'
     pg.reload(); assert 'Sidewinder' in text(), 'not saved'
 
     nav('Settings')
@@ -89,7 +89,7 @@ with sync_playwright() as p:
     pg.set_input_files('#f-restore', str(bad)); pg.click('text=from the file')
     assert pg.locator('#app img, #app b').count() == 0, 'markup from a backup file ran'
 
-    pg.evaluate('navigator.serviceWorker.ready'); context.set_offline(True); pg.reload(); assert 'add a disc' in text().lower(), 'offline'
+    pg.evaluate('navigator.serviceWorker.ready'); context.set_offline(True); pg.reload(); assert pg.locator('.item').count() > 0, 'offline'
     # inside the APK, backup goes through the Android share sheet instead of a download
     context.set_offline(False)
     app = context.new_page(); app.on('pageerror', lambda e: errors.append(str(e)))

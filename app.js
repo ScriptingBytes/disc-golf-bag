@@ -93,7 +93,7 @@ const gapBag = () => state.bags.find(b => b.id === state.active) || state.bags[0
 const count = n => n + (n === 1 ? ' disc' : ' discs');
 const icon = (d, big) => d.photo
   ? `<img class="disc ${big ? 'big' : ''}" src="${esc(d.photo)}" alt="">`
-  : `<span class="disc ${big ? 'big' : ''}" style="background:${esc(d.color)};box-shadow:0 0 14px ${esc(d.color)}"></span>`;
+  : `<span class="disc ${big ? 'big' : ''}" style="background:${esc(d.color)}"></span>`;
 // overlapped disc images, the first (leftmost) disc on top
 const stack = ds => `<span class="stack">${ds.map((d, i) => `<span class="layer" style="z-index:${ds.length - i}">${icon(d)}</span>`).join('')}</span>`;
 const options = sel => places().map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
@@ -104,6 +104,9 @@ const PENCIL = '<path d="M22 24H2v-4h20v4zM13.06 5.19l3.75 3.75L7.75 18H4v-3.75l
 const SWAP = '<path d="M888 72L648 312H792V624H456V816H840A144 144 0 0 0 984 672V312H1128Z"/><path d="M312 1128L72 888H216V528A144 144 0 0 1 360 384H744V576H408V888H552Z"/>';
 const PLUS = '<circle cx="600" cy="600" r="450" fill="none" stroke="currentColor" stroke-width="75"/><path d="M562 374h75v188h188v75h-188v188h-75v-188h-188v-75h188z"/>';
 
+const NAVICON = {'bag': '<path d="M7 7a5 5 0 0 1 10 0v1h2v13H5V8h2V7zm2 0v1h6V7a3 3 0 0 0-6 0z"/>', 'gaps': '<path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/>', 'shop': '<path d="M3 4h2l2 11h11l2-8H6.2M9 20a1.5 1.5 0 1 0 0 .01M17 20a1.5 1.5 0 1 0 0 .01" fill="none" stroke="currentColor" stroke-width="2"/>', 'settings': '<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>'};
+const flight = d => `<span class="fn" aria-label="speed ${d.speed}, glide ${d.glide}, turn ${d.turn}, fade ${d.fade}">${[d.speed, d.glide, d.turn, d.fade].map(n => `<i>${n}</i>`).join('')}</span>`;
+
 const screens = {
   bag() {
     const p = activePlace(), list = inPlace(p.id).sort((a, b) => b.speed - a.speed);
@@ -112,9 +115,11 @@ const screens = {
       ? `<form class="row" data-form="rename"><input id="f-rename" name="rename" value="${esc(p.name)}" required maxlength="40" aria-label="Bag name"><button>Save</button></form>`
       : `<h1>${esc(p.name)}${own ? ico('rename', 'Rename this bag', '0 0 24 24', PENCIL) : ''}${ico('switch', 'Switch bag', '0 0 1200 1200', SWAP)}${ico('newbag', 'New bag', '0 0 1200 1200', PLUS)}</h1>`;
     return `<div>${title}<p class="mute">${count(list.length)} · speed, glide, turn, fade</p></div>
+    <div class="chips scroll" role="group" aria-label="Bag">${places().map(b => `<button data-act="gapbag" data-id="${esc(b.id)}" aria-pressed="${b.id === p.id}">${esc(b.name)}</button>`).join('')}</div>
+    <input id="f-search" type="search" placeholder="Search" aria-label="Search this bag" autocomplete="off">
     ${state.examples ? '<div class="card"><p>These are example discs. Add your own, or start with an empty bag.</p><button data-act="clear">Remove the examples</button></div>' : ''}
-    ${list.map(d => `<button class="item" data-act="open" data-id="${esc(d.id)}">${icon(d)}<span class="grow">${esc(d.name)}<br><span class="mute">${esc(d.brand)} ${esc(d.plastic)}</span></span><span class="num">${d.speed} ${d.glide} ${d.turn} ${d.fade}</span></button>`).join('') || '<p class="mute">Nothing here yet. Add a disc to start.</p>'}
-    <button class="primary" data-act="new">Add a disc</button>`;
+    ${list.map(d => `<button class="item" data-act="open" data-id="${esc(d.id)}">${icon(d)}<span class="grow">${esc(d.name)}<br><span class="mute">${esc(d.brand)} ${esc(d.plastic)}</span></span>${flight(d)}</button>`).join('') || '<p class="mute">Nothing here yet. Add a disc to start.</p>'}
+`;
   },
   disc() {
     const d = state.discs.find(x => x.id === view.id);
@@ -233,8 +238,10 @@ function render() {
   app.innerHTML = (saveError ? `<p class="card warn" role="alert">${saveError}</p>` : '') + screens[view.tab]();
   const tab = {disc: 'bag', form: 'bag', switch: 'bag', newbag: 'bag', picks: 'gaps'}[view.tab] || view.tab;
   const nav = document.querySelector('nav'); nav.hidden = tab === 'welcome';
-  if (!nav.children.length) nav.innerHTML = [['bag','Bag'],['gaps','Gaps'],['shop','Shop'],['settings','Settings']]
-    .map(([id, name]) => `<button data-tab="${id}">${name}</button>`).join('');
+  const tabBtn = ([id, name]) => `<button data-tab="${id}"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">${NAVICON[id]}</svg>${name}</button>`;
+  if (!nav.children.length) nav.innerHTML = [['bag','Bag'],['gaps','Gaps']].map(tabBtn).join('')
+    + '<button class="fab" data-act="new" aria-label="Add a disc"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg></button>'
+    + [['shop','Shop'],['settings','Settings']].map(tabBtn).join('');
   for (const b of nav.children) { // built once, so the underline can slide between tabs
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
@@ -311,6 +318,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el.id === 'f-search') for (const it of document.querySelectorAll('#app .item')) it.hidden = !it.textContent.toLowerCase().includes(el.value.trim().toLowerCase());
   if (el.id === 'f-q') { shop.q = el.value; document.getElementById('links').innerHTML = links(); }
   // anything the user types is theirs and is never overwritten
   if (el.form?.dataset.form === 'disc') {
