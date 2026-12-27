@@ -1,9 +1,9 @@
-html,body{margin:0}
+html,body{margin:0;overflow-x:hidden}
 img{max-width:100%}
 /* Light and clean: white ground, indigo for actions, boxed flight numbers, centered add button */
 :root{--bg:#FFFFFF;--card:#F3F4F6;--fg:#111111;--mute:#6B7280;--line:#D1D5DB;--rule:#E5E7EB;--accent:#4F36E8;--glow:#4F36E8;--on:#FFFFFF;--warn:#DC2626;--body:Poppins,system-ui,sans-serif;--head:Poppins,system-ui,sans-serif;color-scheme:light}
 body{background:var(--bg);color:var(--fg);font:15px/1.4 var(--body)}
-#app{max-width:480px;margin:0 auto;padding-block:calc(20px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+#app{max-width:480px;margin:0 auto;padding-block:calc(20px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) calc(110px + env(safe-area-inset-bottom,0px));overflow-x:clip;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
 h1,h2{font-family:var(--head);font-weight:600;margin:0;overflow-wrap:anywhere}h1{font-size:26px;line-height:1.2}h2{font-size:18px}
 p{margin:0}.mute{color:var(--mute);font-size:13px;font-family:var(--body)}.mute a{color:var(--glow)}.warn{color:var(--warn)}
 .card{background:var(--card);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
