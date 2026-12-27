@@ -67,3 +67,8 @@ form[data-form=rename]{animation:rise .2s ease-out}
 nav[hidden]{display:none}
 
 #f-search{background:var(--card);border-color:transparent}
+
+/* dark mode: chosen in Settings, or the phone's own setting when left on System */
+:root[data-theme=dark]{--bg:#121216;--card:#1C1C24;--fg:#F4F4F8;--mute:#A8A8B8;--line:#3A3A48;--rule:#2A2A36;--accent:#6D5BFF;--glow:#9A8CFF;--on:#FFFFFF;--warn:#FF8A8A;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]):not([data-theme=dark]){--bg:#121216;--card:#1C1C24;--fg:#F4F4F8;--mute:#A8A8B8;--line:#3A3A48;--rule:#2A2A36;--accent:#6D5BFF;--glow:#9A8CFF;--on:#FFFFFF;--warn:#FF8A8A;color-scheme:dark}}
+

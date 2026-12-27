@@ -51,6 +51,11 @@ with sync_playwright() as p:
     nav('Gaps'); assert pg.locator('.chips button').count() == 2, 'bag picker with two bags'
     pg.click('.chips button[aria-pressed="false"]'); assert 'backup bag' in text().lower()
     pg.click('.chips button[aria-pressed="false"]')
+    nav('Settings'); bg = lambda: pg.evaluate("getComputedStyle(document.body).backgroundColor")
+    pg.click('button:text-is("Dark")'); assert bg() == 'rgb(18, 18, 22)', 'dark theme'
+    pg.reload(); assert bg() == 'rgb(18, 18, 22)', 'dark survives reload'
+    pg.click('nav >> text=Settings'); pg.click('button:text-is("Light")'); assert bg() == 'rgb(255, 255, 255)', 'light theme'
+    pg.click('button:text-is("System")'); assert pg.evaluate("document.documentElement.dataset.theme") == 'system'
     # shop starts empty
     nav('Shop'); assert pg.input_value('#f-q') == '', 'shop search starts blank'
     nav('Gaps')

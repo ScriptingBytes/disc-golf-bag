@@ -30,7 +30,7 @@ function clean(x) {
   const bags = x.bags.map(b => ({id: str(b.id), name: str(b.name) || 'Bag'})).filter(b => b.id && !['storage', 'lost'].includes(b.id));
   if (!bags.length || !Array.isArray(x.discs)) throw new Error('not a bag');
   const ids = new Set([...bags.map(b => b.id), 'storage', 'lost']);
-  return {examples: !!x.examples, hand: x.hand === 'left' ? 'left' : 'right', style: x.style === 'forehand' ? 'forehand' : 'backhand', active: ids.has(x.active) ? x.active : bags[0].id, bags, discs: x.discs.map(d => ({
+  return {examples: !!x.examples, theme: ['light', 'dark'].includes(x.theme) ? x.theme : 'system', hand: x.hand === 'left' ? 'left' : 'right', style: x.style === 'forehand' ? 'forehand' : 'backhand', active: ids.has(x.active) ? x.active : bags[0].id, bags, discs: x.discs.map(d => ({
     id: str(d.id) || uid(), name: str(d.name) || 'Disc', brand: str(d.brand), plastic: str(d.plastic), weight: num(d.weight) ? String(num(d.weight)) : '',
     speed: num(d.speed), glide: num(d.glide), turn: num(d.turn), fade: num(d.fade),
     color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : COLORS[0],
@@ -54,6 +54,12 @@ try {
   }
 } catch (e) { saveError = 'This browser is blocking storage. Changes will be lost when you close the page.'; }
 state = state || sample();
+function applyTheme() { // 'system' leaves the choice to the phone's setting (see style.css)
+  document.documentElement.dataset.theme = state.theme || 'system';
+  const dark = state.theme === 'dark' || (state.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#121216' : '#FFFFFF';
+}
+applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); saveError = ''; }
@@ -214,6 +220,7 @@ const screens = {
     const pair = (act, a, b, cur) => `<div class="grid">${[a, b].map(([id, label]) => `<button data-act="${act}" data-id="${id}" aria-pressed="${cur === id}">${label}</button>`).join('')}</div>`;
     return `<h1>Settings / Account</h1>
     ${accountCard()}
+    <div class="card"><h2>Appearance</h2><div class="grid" style="grid-template-columns:repeat(3,1fr)">${[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([id, label]) => `<button data-act="theme" data-id="${id}" aria-pressed="${(state.theme || 'system') === id}">${label}</button>`).join('')}</div></div>
     <div class="card"><h2>How you throw</h2><p class="mute">The Gaps chart shows which way your discs finish for you.</p>
       ${pair('hand', ['right', 'Right hand'], ['left', 'Left hand'], hand())}${pair('style', ['backhand', 'Backhand'], ['forehand', 'Forehand'], style())}</div>
     <div class="card"><h2>Backup</h2><p class="mute">Your discs live only on this phone. Save a backup file now and then.</p>
@@ -282,6 +289,7 @@ const actions = {
   clear() { state.discs = []; state.examples = false; save(); render(); },
   switch: () => go({tab: 'switch'}),
   hand(id) { state.hand = id; save(); render(); },
+  theme(id) { state.theme = id; save(); applyTheme(); render(); },
   style(id) { state.style = id; save(); render(); },
   gapbag(id) { state.active = id; view.dot = null; save(); render(); },
   dot(id) { view.dot = view.dot === id ? null : id; render(); },
